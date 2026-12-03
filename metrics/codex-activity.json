@@ -3,22 +3,18 @@
   "metricScope": "codex-account-token-activity",
   "timezone": "Asia/Seoul",
   "window": {
-    "from": "2026-11-02",
-    "to": "2026-12-01"
+    "from": "2026-11-03",
+    "to": "2026-12-02"
   },
-  "asOfDate": "2026-12-01",
+  "asOfDate": "2026-12-02",
   "summary": {
-    "lifetimeTokens": 95842462385,
+    "lifetimeTokens": 95899220090,
     "peakDailyTokens": 2257004963,
     "longestRunningTurnSec": 59711,
-    "currentStreakDays": 107,
-    "longestStreakDays": 107
+    "currentStreakDays": 108,
+    "longestStreakDays": 108
   },
   "days": [
-    {
-      "date": "2026-11-02",
-      "tokens": 999295438
-    },
     {
       "date": "2026-11-03",
       "tokens": 487315670
@@ -133,7 +129,11 @@
     },
     {
       "date": "2026-12-01",
-      "tokens": 17192018
+      "tokens": 80910248
+    },
+    {
+      "date": "2026-12-02",
+      "tokens": 12772377
     }
   ]
 }
