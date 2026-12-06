@@ -10,8 +10,8 @@
 <circle class="src-codex" cx="141.5" cy="73" r="3.5"/><text x="150" y="78" font-size="13" font-weight="600">96%</text>
 <circle class="src-claude-code" cx="199.5" cy="73" r="3.5"/><text x="208" y="78" font-size="13" font-weight="600">97%</text>
 <text x="14" y="104" font-size="11" opacity=".68">Planned</text>
-<circle class="src-codex" cx="141.5" cy="99" r="3.5"/><text x="150" y="104" font-size="13" font-weight="600">0%</text>
-<circle class="src-claude-code" cx="199.5" cy="99" r="3.5"/><text x="208" y="104" font-size="13" font-weight="600">15%</text>
+<circle class="src-codex" cx="141.5" cy="99" r="3.5"/><text x="150" y="104" font-size="13" font-weight="600">15%</text>
+<circle class="src-claude-code" cx="199.5" cy="99" r="3.5"/><text x="208" y="104" font-size="13" font-weight="600">33%</text>
 <path class="arrow" d="M132 124v11.33m-5 -5l5 5l5 -5"/>
 <rect class="stage" x="0.5" y="139.5" width="262" height="96" rx="6"/>
 <text x="14" y="165" font-size="14" font-weight="600">Execute</text>

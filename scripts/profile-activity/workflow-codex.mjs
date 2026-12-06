@@ -1,6 +1,9 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest } from './workflow-classify.mjs';
+
+const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
+const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
 
 const KNOWN_TYPES = new Set(['session_meta', 'event_msg', 'response_item', 'token_usage_record', 'turn_context', 'world_state', 'inter_agent_communication_metadata', 'compacted']);
 const READ_PARSED = new Set(['read', 'search', 'list_files']);
@@ -92,6 +95,11 @@ export function parseCodexSession(lines) {
     const turn = (payload.turn_id && byId.get(payload.turn_id)) || current;
     if (!turn) continue;
 
+    if (entry.type === 'event_msg' && payload.type === 'thread_goal_updated') {
+      turn.events.push({ kind: 'plan', at });
+      continue;
+    }
+
     if (entry.type === 'event_msg' && payload.type === 'turn_aborted') {
       turn.events.push({ kind: 'intervention', at });
       continue;
@@ -107,8 +115,15 @@ export function parseCodexSession(lines) {
         for (const kind of kinds) turn.events.push(kind.startsWith('verify:') ? { kind, at, ok } : { kind, at });
         if (kinds.has('pr')) turn.prs.push(...extractPrRefs(item.aggregated_output));
       } else if (item.type === 'FileChange') {
+        if (Object.keys(item.changes ?? {}).some(isPlanFile)) turn.events.push({ kind: 'plan', at });
         turn.events.push({ kind: 'edit', at });
         addFileChange(turn, item.changes);
+      } else if (item.type === 'UserMessage') {
+        if (isPlanRequest(itemText(item))) turn.events.push({ kind: 'plan', at });
+      } else if (item.type === 'AgentMessage') {
+        if (isPlanProposal(itemText(item))) turn.events.push({ kind: 'planProposal', at });
+      } else if (item.type === 'McpToolCall' && PLAN_APP_TOOLS.has(item.tool)) {
+        turn.events.push({ kind: 'plan', at });
       } else if (item.type === 'SubAgentActivity' && item.kind === 'started') {
         turn.events.push({ kind: 'delegate', at });
       }

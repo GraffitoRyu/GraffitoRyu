@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime'];
 
@@ -86,8 +86,27 @@ const CODEX_FUNCTION_KINDS = new Map([
   ['spawn_agent', ['delegate']],
   ['update_plan', ['plan']],
   ['create_goal', ['plan']],
+  ['update_running_summary', ['plan']],
   ['request_user_input', ['ask']],
 ]);
+
+// Plans also live outside plan tools: an explicit request in the prompt, a numbered plan in a reply,
+// or a plan document. These read text locally and return only a boolean.
+const PLAN_WORD = /계획|플랜|\bplan(?:s|ning)?\b/i;
+export function isPlanRequest(text) {
+  return typeof text === 'string' && PLAN_WORD.test(text);
+}
+export function isPlanProposal(text) {
+  if (typeof text !== 'string') return false;
+  const steps = text.match(/^\s*\d+[.)]\s+\S/gm) ?? [];
+  return steps.length >= 3 && /계획|단계|순서|진행|\b(?:plan|steps?)\b/i.test(text);
+}
+export function isPlanFile(filePath) {
+  if (typeof filePath !== 'string') return false;
+  const parts = filePath.split(/[\\/]/);
+  const base = parts.at(-1) ?? '';
+  return /\.(?:md|mdx|txt)$/i.test(base) && (/(?:^|[-_.])(?:plan|plans|spec|design|계획)(?:[-_.]|$)/i.test(base) || parts.slice(0, -1).some((part) => /^(?:plans?|specs?)$/i.test(part)));
+}
 
 export function classifyCodexFunction(name) {
   return CODEX_FUNCTION_KINDS.get(name) ?? [];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isLocalUrl } from '../../scripts/profile-activity/workflow-classify.mjs';
+import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isLocalUrl, isPlanFile, isPlanProposal, isPlanRequest } from '../../scripts/profile-activity/workflow-classify.mjs';
 
 test('classifyCommand recognizes verification commands', () => {
   const cases = [
@@ -70,4 +70,18 @@ test('helpers', () => {
   assert.equal(countLines('a\nb'), 2);
   assert.equal(countLines(''), 0);
   assert.deepEqual(countDiffLines('--- a\n+++ b\n@@\n-x\n+y\n+z\n'), { added: 2, removed: 1 });
+});
+
+test('plan signals outside plan tools: request, numbered proposal, plan document', () => {
+  assert.equal(isPlanRequest('계획부터 세워줘'), true);
+  assert.equal(isPlanRequest('Make a plan first'), true);
+  assert.equal(isPlanRequest('fix the button'), false);
+  assert.equal(isPlanProposal('진행 계획입니다.\n1. 읽기\n2. 수정\n3. 테스트'), true);
+  assert.equal(isPlanProposal('1. a\n2. b'), false, 'two steps is a list, not a plan');
+  assert.equal(isPlanProposal('결과\n1. 파일 a\n2. 파일 b\n3. 파일 c'), false, 'numbered results without plan wording');
+  assert.equal(isPlanFile('docs/superpowers/plans/2026-12-05-auth.md'), true);
+  assert.equal(isPlanFile('docs/agent-workflow-metrics-design.md'), true);
+  assert.equal(isPlanFile('src/planner.ts'), false);
+  assert.equal(isPlanFile('src/plan.ts'), false, 'only documents count');
+  assert.deepEqual(classifyCodexFunction('update_running_summary'), ['plan']);
 });

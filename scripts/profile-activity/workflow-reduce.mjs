@@ -21,7 +21,8 @@ export function emptyAggregate() {
 }
 
 // Per-turn workflow facts. Browser actions count as runtime verification only after a local preview in the same turn.
-export function turnFacts(turn) {
+// carriedPlan: the previous turn of the same session planned or proposed a plan, and this turn carries it out.
+export function turnFacts(turn, { carriedPlan = false } = {}) {
   const verify = Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0]));
   let firstEdit = -1;
   let lastEdit = -1;
@@ -47,7 +48,7 @@ export function turnFacts(turn) {
     } else if (kind.startsWith('verify:')) {
       verify[kind.slice(7)] += 1;
       lastVerify = index;
-    } else if (kind === 'plan') planned = true;
+    } else if (kind === 'plan' || kind === 'planProposal') planned = true;
     else if (kind === 'delegate') delegated = true;
     else if (kind === 'ask') asks += 1;
     else if (kind === 'intervention') interventions += 1;
@@ -57,7 +58,8 @@ export function turnFacts(turn) {
     change,
     contextFirst: change && firstRead >= 0 && firstRead < firstEdit,
     verifiedBeforeDone: change && lastVerify > lastEdit,
-    planned,
+    planned: planned || (change && carriedPlan),
+    planSignal: planned,
     delegated,
     asks,
     interventions,
@@ -135,11 +137,13 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
   };
 
   for (const session of sessions) {
+    let carriedPlan = false;
     for (const turn of session.turns ?? []) {
+      const facts = turnFacts(turn, { carriedPlan });
+      carriedPlan = facts.planSignal;
       const target = bucket(kstDate(turn.startedAt), session.source);
       if (!target) continue;
       const { aggregate, sets } = target;
-      const facts = turnFacts(turn);
       if (session.sessionId) sets.sessions.add(hmac(hmacKey, `${session.source}:${session.sessionId}`));
       aggregate.turns.total += 1;
       if (facts.change) aggregate.turns.change += 1;

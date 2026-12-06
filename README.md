@@ -74,7 +74,7 @@ I keep product context explicit and verify runtime behavior; the full agreed wor
 <!-- agent-workflow:daily:end -->
 
 <!-- agent-workflow:notes:start -->
-<sub>Rates appear at n ≥ 20 · Codex records questions as plain replies, so asks are n/a · Tokens Codex 15.97B (account API) · Claude Code 468.0M (local logs, cache 99%) · rules v1 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
+<sub>Rates appear at n ≥ 20 · Codex records questions as plain replies, so asks are n/a · Tokens Codex 15.97B (account API) · Claude Code 468.0M (local logs, cache 99%) · rules v2 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
 <!-- agent-workflow:notes:end -->
 
 [ChatGPT profile](https://chatgpt.com/u/yth.gpt) · [How it works](./docs/profile-activity.md)

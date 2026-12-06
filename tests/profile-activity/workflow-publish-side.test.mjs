@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { RULES_VERSION } from '../../scripts/profile-activity/workflow-classify.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -26,7 +27,7 @@ function source({ sessions = [hash(1)], total = 10, change = 5, contextFirst = 5
   };
 }
 
-const summary = (slot, date, sources = {}) => ({ schemaVersion: 1, deviceSlot: slot, date, rulesVersion: 1, sources });
+const summary = (slot, date, sources = {}) => ({ schemaVersion: 1, deviceSlot: slot, date, rulesVersion: RULES_VERSION, sources });
 
 async function dataRepo(entries) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'workflow-data-'));

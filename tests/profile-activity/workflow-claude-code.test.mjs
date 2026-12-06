@@ -82,3 +82,16 @@ test('a sidechain-only transcript becomes a subagent orphan of its session', () 
   assert.deepEqual(result.orphan.events.map((event) => event.kind), ['verify:test']);
   assert.equal(result.looseUsage.length, 1);
 });
+
+test('Claude plan signals: plan request prompt, numbered proposal text, plan document write', () => {
+  const text = (body) => JSON.stringify({ type: 'assistant', sessionId: S, timestamp: '2026-12-05T01:00:01Z', message: { id: 'mt', role: 'assistant', content: [{ type: 'text', text: body }] } });
+  const lines = [
+    user('계획 세우고 진행해'),
+    user('ok'),
+    text('작업 계획\n1. 읽기\n2. 고치기\n3. 테스트'),
+    user('go'),
+    toolUse('w1', 'Write', { file_path: '/repo/docs/plans/a.md', content: 'x' }),
+  ];
+  const kinds = parseClaudeSession(lines).turns.map((t) => t.events.map((e) => e.kind));
+  assert.deepEqual(kinds, [['plan'], ['planProposal'], ['plan', 'edit']]);
+});

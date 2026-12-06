@@ -41,7 +41,7 @@
 | 지표 | 계산 | 공개 |
 |---|---|---|
 | 맥락 우선률 | 첫 파일 변경 전에 읽기·검색 행동이 있었던 변경 턴 ÷ 변경 턴 | 비율 + n |
-| 계획 수립 턴 | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`, Codex goal 생성)를 쓴 턴 ÷ 작업 턴 | 비율 |
+| 계획 수립 턴 | 아래 계획 신호가 있는 턴, 또는 같은 세션의 바로 앞 턴에 계획 신호가 있고 이번 턴에 파일을 바꾼 턴 ÷ 전체 턴 | 비율 |
 
 ### 4.2 Execute — 어떻게 위임하는가
 
@@ -151,7 +151,7 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 | 검증: 타입·린트 | `tsc`, `typecheck`, `eslint`, `lint`, `biome`, `ruff`, `mypy`, `prettier --check`, `git diff --check` |
 | 검증: 빌드 | `build` 스크립트, `next build`, `vite build`, `xcodebuild` |
 | 검증: 런타임 | 브라우저 도구(`Claude_Browser`, `claude-in-chrome`, Codex 브라우저), iOS 시뮬레이터, `curl`로 로컬 서버 확인 |
-| 계획 | `update_plan`, `TodoWrite`, `ExitPlanMode`, Codex `create_goal` |
+| 계획 (v2) | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`), Codex 앱 진행 체크리스트(`update_running_summary`)·목표(`create_goal`, `thread_goal_updated`), 프롬프트의 계획 요청(계획·플랜·plan), 번호 3단계 이상에 계획·단계·순서 표현이 있는 답변, plan·spec·design 이름이거나 plans·specs 폴더의 문서 작성. 글 내용은 로컬에서 참·거짓으로만 판정하고 밖으로 내보내지 않는다. |
 | 위임 | `Agent`, Codex `spawn_agent` |
 | 판단 지점 | `AskUserQuestion`, 계획 승인, 사용자가 답한 권한 요청 |
 | 개입 | 사용자 중단 기록, 권한 거부, Codex `turn_aborted` |

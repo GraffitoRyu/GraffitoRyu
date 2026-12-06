@@ -63,3 +63,25 @@ test('subagent sessions spawned by a thread record their parent id', () => {
   assert.deepEqual(sub.subagent, { parentId: 'codex-parent' });
   assert.deepEqual(sub.orphan.lines, { added: 1, removed: 0 });
 });
+
+test('Codex plan signals: app checklist, goal, plan request, numbered proposal, plan document', () => {
+  const lines = [
+    meta(),
+    started('t1'),
+    item('t1', { type: 'UserMessage', content: [{ type: 'text', text: '계획부터 세워줘' }] }),
+    started('t2'),
+    item('t2', { type: 'McpToolCall', server: 'codex_app', tool: 'update_running_summary', arguments: { labels: ['a', 'b'] } }),
+    started('t3'),
+    item('t3', { type: 'AgentMessage', content: [{ type: 'Text', text: '진행 순서\n1. 읽기\n2. 수정\n3. 검증' }] }),
+    started('t4'),
+    item('t4', { type: 'FileChange', changes: { 'docs/plans/x.md': { type: 'add', content: 'a' } } }),
+    started('t5'),
+    line('event_msg', { type: 'thread_goal_updated', turn_id: 't5' }),
+    started('t6'),
+    item('t6', { type: 'AgentMessage', content: [{ type: 'Text', text: '완료했습니다.' }] }),
+  ];
+  const { turns } = parseCodexSession(lines);
+  const kinds = turns.map((t) => t.events.map((e) => e.kind));
+  assert.deepEqual(kinds, [['plan'], ['plan'], ['planProposal'], ['plan', 'edit'], ['plan'], []]);
+  assert.equal(JSON.stringify(turns).includes('계획부터'), false, 'no prompt text leaves the adapter');
+});

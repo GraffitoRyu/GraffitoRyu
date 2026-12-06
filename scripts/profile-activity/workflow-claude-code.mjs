@@ -1,6 +1,6 @@
 // Claude Code session transcript (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyClaudeTool, countLines, extractPrRefs } from './workflow-classify.mjs';
+import { classifyClaudeTool, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest } from './workflow-classify.mjs';
 
 const KNOWN_TYPES = new Set([
   'user', 'assistant', 'system', 'attachment', 'summary', 'pr-link', 'file-history-snapshot', 'file-history-delta',
@@ -68,6 +68,7 @@ export function parseClaudeSession(lines) {
     if (isHumanPrompt(entry)) {
       turn = container(sessionId, at);
       turns.push(turn);
+      if (isPlanRequest(textOf(entry.message?.content))) turn.events.push({ kind: 'plan', at });
       continue;
     }
 
@@ -113,8 +114,10 @@ export function parseClaudeSession(lines) {
 
     if (entry.type !== 'assistant' || !Array.isArray(content)) continue;
     for (const block of content) {
+      if (block?.type === 'text' && !entry.isSidechain && isPlanProposal(block.text)) target.events.push({ kind: 'planProposal', at });
       if (block?.type !== 'tool_use') continue;
       const input = block.input ?? {};
+      if (/^(?:Write|Edit|MultiEdit)$/.test(block.name) && isPlanFile(input.file_path)) target.events.push({ kind: 'plan', at });
       const kinds = classifyClaudeTool(block.name, input);
       for (const kind of kinds) target.events.push({ kind, at });
       if (kinds.includes('pr')) prCommandIds.add(block.id);

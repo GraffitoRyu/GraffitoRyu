@@ -73,3 +73,13 @@ test('attachSubagents merges subagent work into the parent turn by time and drop
   assert.deepEqual(parent.turns[0].lines, { added: 2, removed: 0 });
   assert.deepEqual(parent.turns[1].events, []);
 });
+
+test('a plan proposed in one turn carries into the next change turn of the same session only', () => {
+  const sessions = [
+    { source: 'codex', sessionId: 'a', turns: [turn(['read', 'planProposal']), turn(['read', 'edit']), turn(['edit'])], looseUsage: [] },
+    { source: 'codex', sessionId: 'b', turns: [turn(['edit'])], looseUsage: [] },
+  ];
+  const day = reduceSessions(sessions, { hmacKey: KEY })['2026-12-05'].codex;
+  assert.equal(day.turns.change, 3);
+  assert.equal(day.turns.planned, 2, 'proposal turn and the turn that carries it out; not the later turn or the other session');
+});
