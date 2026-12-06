@@ -10,7 +10,7 @@ import { sanitizeAccountUsageResponse } from '../../scripts/profile-activity/app
 import { parseConfig } from '../../scripts/profile-activity/config.mjs';
 import { addDays, latestCompleteKstDate, parsePublicActivity, stableJson } from '../../scripts/profile-activity/contract.mjs';
 import { failureEvidence, parseRunOutput, runInstalled } from '../../scripts/profile-activity/execution.mjs';
-import { assertAllowedPaths, publishGenerated, verifyRuntimeManifest, withPublisherLock } from '../../scripts/profile-activity/publish.mjs';
+import { assertAllowedPaths, expectedPaths, publishGenerated, verifyRuntimeManifest, WORKFLOW_PATHS, withPublisherLock } from '../../scripts/profile-activity/publish.mjs';
 import { renderActivitySvg } from '../../scripts/profile-activity/render.mjs';
 import { atomicWrite } from '../../scripts/profile-activity/storage.mjs';
 
@@ -103,10 +103,18 @@ test('config contains only App Server runtime and publisher fields', () => {
   assert.throws(() => parseConfig({ ...config(root), unexpected: null }), /keys/);
 });
 
-test('publication output accepts only the JSON and two SVGs', () => {
-  assert.doesNotThrow(() => assertAllowedPaths(['metrics/codex-activity.json', 'assets/codex-activity.svg', 'assets/codex-activity-ko.svg']));
-  assert.throws(() => assertAllowedPaths(['README.md']), /allowlist/);
+test('publication output accepts only the Codex files, the workflow files and README blocks', () => {
+  const codex = ['metrics/codex-activity.json', 'assets/codex-activity.svg', 'assets/codex-activity-ko.svg'];
+  assert.doesNotThrow(() => assertAllowedPaths(codex));
+  assert.doesNotThrow(() => assertAllowedPaths([...codex, ...WORKFLOW_PATHS, 'README.md']));
   assert.throws(() => assertAllowedPaths(['metrics/unexpected.json']), /allowlist/);
+  assert.throws(() => assertAllowedPaths(['docs/profile-activity.md']), /allowlist/);
+  const only = (names) => Object.fromEntries(names.map((name) => [name, 'x']));
+  assert.deepEqual(expectedPaths(only(codex)), [...codex].sort());
+  assert.throws(() => expectedPaths(only([...codex, WORKFLOW_PATHS[0]]), { 'README.md': (t) => t }), /generated paths/, 'workflow files come all together');
+  assert.throws(() => expectedPaths(only([...codex, ...WORKFLOW_PATHS])), /generated paths/, 'workflow files need the README transform');
+  assert.throws(() => expectedPaths(only(codex), { 'README.md': (t) => t }), /generated paths/);
+  assert.throws(() => expectedPaths(only(codex), { 'docs/x.md': (t) => t }), /generated paths/);
 });
 
 test('publisher lock permits one concurrent writer', async () => {
@@ -191,4 +199,31 @@ test('tracked public artifacts match the renderer and contain no legacy fields',
   assert.equal(await readFile(path.join(root, 'assets/codex-activity.svg'), 'utf8'), renderActivitySvg(value));
   assert.equal(await readFile(path.join(root, 'assets/codex-activity-ko.svg'), 'utf8'), renderActivitySvg(value, 'ko'));
   assert.doesNotMatch(stableJson(value), /PRIVATE_CANARY/);
+});
+
+test('publisher changes README only inside agent workflow blocks', async () => {
+  const fixture = await repository();
+  const readme = '# Me\n\nhand written\n\n<!-- agent-workflow:notes:start -->\nold\n<!-- agent-workflow:notes:end -->\n';
+  await writeFile(path.join(fixture.repo, 'README.md'), readme);
+  await run('git', ['-C', fixture.repo, 'commit', '-qam', 'markers']);
+  await run('git', ['-C', fixture.repo, 'push', '-q', 'origin', 'main']);
+  const value = activity();
+  const generated = { 'metrics/codex-activity.json': stableJson(value), 'assets/codex-activity.svg': renderActivitySvg(value), 'assets/codex-activity-ko.svg': renderActivitySvg(value, 'ko') };
+  for (const name of WORKFLOW_PATHS) generated[name] = `${name}\n`;
+  const config = { stateDir: path.join(fixture.root, 'state'), publisher: { repoDir: fixture.repo, remote: fixture.remote, branch: 'main', candidateRoot: path.join(fixture.root, 'candidates'), retryLimit: 0, hooksPath: fixture.hooks, hooksManifest: {} } };
+  const result = await publishGenerated(config, generated, { transforms: { 'README.md': (text) => text.replace('\nold\n', '\nnew\n') } });
+  assert.equal(result.status, 'published');
+  const show = async (file) => (await run('git', ['--git-dir', fixture.remote, 'show', `main:${file}`], { encoding: 'utf8' })).stdout;
+  assert.equal(await show('README.md'), readme.replace('\nold\n', '\nnew\n'));
+  assert.equal(await show('metrics/agent-workflow.json'), 'metrics/agent-workflow.json\n');
+  await assert.rejects(publishGenerated(config, generated, { transforms: { 'README.md': (text) => text.replace('hand written', 'changed') } }), /publish candidate failed/);
+  assert.equal(await show('README.md'), readme.replace('\nold\n', '\nnew\n'), 'an edit outside the blocks never reaches the remote');
+});
+
+test('config accepts an optional workflow section and validates it', () => {
+  const root = path.join(os.tmpdir(), 'profile-config');
+  const workflow = { dataRepo: { dir: path.join(root, 'data'), remote: 'https://github.com/x/y.git', branch: 'main' }, expectedDevices: ['d-0123abcd'], outcomes: false };
+  assert.deepEqual(parseConfig({ ...config(root), workflow }).workflow, workflow);
+  assert.throws(() => parseConfig({ ...config(root), workflow: { ...workflow, expectedDevices: ['macbook'] } }), /expectedDevices/);
+  assert.throws(() => parseConfig({ ...config(root), workflow: { ...workflow, dataRepo: { ...workflow.dataRepo, dir: 'relative' } } }), /dataRepo/);
 });

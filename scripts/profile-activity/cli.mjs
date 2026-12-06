@@ -63,6 +63,37 @@ function argumentsFor(argv) {
   return { configFile: rest[configIndex + 1], dryRun: rest.includes('--dry-run'), asOfDate: dateIndex < 0 ? null : parseDate(rest[dateIndex + 1]) };
 }
 
+// Agent workflow section: merge device summaries from the private data repository, render the section
+// images and README blocks. Any failure leaves the section untouched so the Codex files still publish.
+async function workflowOutputs(config, activity, asOfDate) {
+  const { prepareClone } = await import('./workflow-upload.mjs');
+  const { buildWorkflowMetrics } = await import('./workflow-build.mjs');
+  const { renderSectionSvgs } = await import('./workflow-render.mjs');
+  const { renderFragments, ASSET_NAMES, NARROW_ASSET_NAMES } = await import('./workflow-markdown.mjs');
+  const { replaceBlocks } = await import('./workflow-readme.mjs');
+  await prepareClone(config.workflow.dataRepo);
+  const { metrics, diagnostics } = await buildWorkflowMetrics({
+    dataDir: config.workflow.dataRepo.dir,
+    stateDir: config.stateDir,
+    asOfDate,
+    expectedDevices: config.workflow.expectedDevices,
+    outcomes: config.workflow.outcomes,
+    usageOverrides: { codex: Object.fromEntries(activity.days.map((day) => [day.date, day.tokens])) },
+  });
+  if (diagnostics.summaries === 0) throw new Error('workflow data unavailable');
+  const generated = { 'metrics/agent-workflow.json': stableJson(metrics) };
+  for (const [variant, names] of [['wide', ASSET_NAMES], ['narrow', NARROW_ASSET_NAMES]]) {
+    for (const [section, svg] of Object.entries(renderSectionSvgs(metrics, { variant }))) generated[`assets/${names[section]}`] = svg;
+  }
+  const fragments = renderFragments(metrics);
+  return { generated, transforms: { 'README.md': (text) => replaceBlocks(text, fragments).text }, diagnostics };
+}
+
+async function recordWorkflowStatus(config, status) {
+  const { atomicWrite } = await import('./storage.mjs');
+  await atomicWrite(path.join(config.stateDir, 'workflow-status.json'), stableJson({ at: new Date().toISOString(), ...status }), config.stateDir);
+}
+
 async function main() {
   await verifyBeforeImport(process.argv.slice(2));
   await loadRuntime();
@@ -75,7 +106,18 @@ async function main() {
     'assets/codex-activity.svg': renderActivitySvg(activity),
     'assets/codex-activity-ko.svg': renderActivitySvg(activity, 'ko'),
   };
-  process.stdout.write(stableJson(await publishGenerated(config, generated, { dryRun: args.dryRun })));
+  let transforms = {};
+  if (config.workflow) {
+    try {
+      const workflow = await workflowOutputs(config, activity, asOfDate);
+      Object.assign(generated, workflow.generated);
+      transforms = workflow.transforms;
+      await recordWorkflowStatus(config, { status: 'built', ...workflow.diagnostics });
+    } catch (error) {
+      await recordWorkflowStatus(config, { status: 'skipped', reason: String(error?.message ?? error).slice(0, 120) });
+    }
+  }
+  process.stdout.write(stableJson(await publishGenerated(config, generated, { dryRun: args.dryRun, transforms })));
 }
 
 main().catch((error) => {

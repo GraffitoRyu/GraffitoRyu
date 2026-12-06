@@ -24,13 +24,28 @@ Private paths above are examples only and must not be committed. The installed c
 
 ## Schedule and publication
 
-The Mac mini owns one daily run at **00:30 UTC (09:30 KST)**. The scheduler invokes the receipt-pinned installed runtime exactly once. The runtime queries the App Server, requires a complete schema-valid 30-day response, renders both language variants, and publishes only:
+| Time (KST) | Device | Job |
+|---|---|---|
+| 08:00 | each Mac | Agent workflow collector reads local Codex and Claude Code logs and pushes numbers-only daily summaries to the private data repository |
+| 09:00 | Mac mini | Publisher reads the Codex account usage, merges the device summaries, renders, and publishes |
 
-- `metrics/codex-activity.json`
-- `assets/codex-activity.svg`
-- `assets/codex-activity-ko.svg`
+The scheduler invokes the receipt-pinned installed runtime exactly once. The runtime queries the App Server, requires a complete schema-valid 30-day response, and publishes only:
+
+- `metrics/codex-activity.json`, `assets/codex-activity.svg`, `assets/codex-activity-ko.svg`
+- `metrics/agent-workflow.json` and the six `assets/agent-workflow-*.svg` section images
+- the text inside the `agent-workflow` marker blocks in `README.md`; any change outside the markers is refused
+
+The agent workflow part is optional (`workflow` in the installed config). If the data repository cannot be read or holds no summaries, that section stays unchanged and the Codex files still publish; the reason is written to `workflow-status.json` in the state directory.
 
 Each publication attempt fetches the newest `origin/main`, uses an isolated candidate worktree, verifies hooks and staged paths, and never force-pushes. Collection or validation failure leaves the existing public files unchanged. `published` and `no-op` are success, while `skipped-lock` is a safe concurrent-run skip.
+
+## Device collector
+
+```sh
+node scripts/profile-activity/install-collector.mjs --config /private/path/device-config.json --runtime-root /private/runtime/collector --source-commit <full-commit-sha>
+```
+
+The installer copies the runtime from the exact commit, stores the device config and a private HMAC key in the state directory, and registers a daily 08:00 LaunchAgent. Each device has its own `deviceSlot`; the publisher lists the slots it expects in `workflow.expectedDevices`.
 
 ## Recovery
 

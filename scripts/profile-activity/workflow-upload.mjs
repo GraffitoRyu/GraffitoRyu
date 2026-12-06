@@ -33,7 +33,7 @@ async function exists(file) {
   }
 }
 
-async function prepareClone({ dir, remote, branch }) {
+export async function prepareClone({ dir, remote, branch }) {
   if (!(await exists(path.join(dir, '.git')))) {
     await run('git', ['clone', '--quiet', remote, dir], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   }

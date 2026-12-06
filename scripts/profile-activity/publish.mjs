@@ -4,9 +4,18 @@ import { lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:f
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { atomicWrite, prepareWriteTarget } from './storage.mjs';
+import { assertOnlyBlocksChanged } from './workflow-readme.mjs';
 
 const run = promisify(execFile);
-export const GENERATED_PATHS = ['assets/codex-activity.svg', 'assets/codex-activity-ko.svg', 'metrics/codex-activity.json'];
+export const CODEX_PATHS = ['assets/codex-activity.svg', 'assets/codex-activity-ko.svg', 'metrics/codex-activity.json'];
+export const WORKFLOW_PATHS = [
+  'metrics/agent-workflow.json',
+  'assets/agent-workflow-summary.svg', 'assets/agent-workflow-stages.svg', 'assets/agent-workflow-daily.svg',
+  'assets/agent-workflow-summary-narrow.svg', 'assets/agent-workflow-stages-narrow.svg', 'assets/agent-workflow-daily-narrow.svg',
+];
+// README.md is written only through a block transform, and only text between agent-workflow markers may change.
+export const README_PATH = 'README.md';
+export const GENERATED_PATHS = [...CODEX_PATHS, ...WORKFLOW_PATHS, README_PATH];
 
 async function git(repo, args) {
   const { stdout } = await run('git', ['-C', repo, ...args], { encoding: 'utf8' });
@@ -100,18 +109,35 @@ export async function validatePublisherTarget(config) {
   return repo;
 }
 
-async function writeGenerated(candidate, generated) {
-  if (!generated || Object.keys(generated).sort().join(',') !== [...GENERATED_PATHS].sort().join(',')) throw new Error('invalid generated paths');
-  for (const relative of GENERATED_PATHS) await prepareWriteTarget(path.join(candidate, relative), candidate);
-  for (const relative of GENERATED_PATHS) {
-    const target = path.join(candidate, relative);
-    await atomicWrite(target, generated[relative], candidate);
-  }
+// generated: exact file contents (the Codex files, plus either all or none of the workflow files).
+// transforms: { 'README.md': (current) => next } for the workflow marker blocks; nothing outside them may change.
+export function expectedPaths(generated, transforms = {}) {
+  const names = Object.keys(generated ?? {}).sort();
+  const withWorkflow = [...CODEX_PATHS, ...WORKFLOW_PATHS].sort();
+  if (names.join(',') !== [...CODEX_PATHS].sort().join(',') && names.join(',') !== withWorkflow.join(',')) throw new Error('invalid generated paths');
+  const transformNames = Object.keys(transforms ?? {});
+  if (transformNames.some((name) => name !== README_PATH) || (transformNames.length > 0 && names.length === CODEX_PATHS.length)) throw new Error('invalid generated paths');
+  if (names.length !== CODEX_PATHS.length && transformNames.length === 0) throw new Error('invalid generated paths');
+  return [...names, ...transformNames];
 }
 
-export async function publishGeneratedUnlocked(config, generated, { dryRun = false } = {}) {
+async function writeGenerated(candidate, generated, transforms) {
+  const paths = expectedPaths(generated, transforms);
+  for (const relative of paths) await prepareWriteTarget(path.join(candidate, relative), candidate);
+  for (const [relative, text] of Object.entries(generated)) await atomicWrite(path.join(candidate, relative), text, candidate);
+  for (const [relative, transform] of Object.entries(transforms)) {
+    const target = path.join(candidate, relative);
+    const before = await readFile(target, 'utf8');
+    const after = transform(before);
+    assertOnlyBlocksChanged(before, after);
+    if (after !== before) await atomicWrite(target, after, candidate);
+  }
+  return paths;
+}
+
+export async function publishGeneratedUnlocked(config, generated, { dryRun = false, transforms = {} } = {}) {
   const repo = await validatePublisherTarget(config);
-  if (dryRun) return { status: 'dry-run', paths: GENERATED_PATHS };
+  if (dryRun) return { status: 'dry-run', paths: expectedPaths(generated, transforms) };
   const attempts = Math.min(3, (config.publisher.retryLimit ?? 2) + 1);
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -124,8 +150,8 @@ export async function publishGeneratedUnlocked(config, generated, { dryRun = fal
       await verifyPublisherHooks(repo, config.publisher.hooksManifest);
       await git(repo, ['worktree', 'add', '--detach', candidate, `origin/${config.publisher.branch}`]);
       added = true;
-      await writeGenerated(candidate, generated);
-      await git(candidate, ['add', '--', ...GENERATED_PATHS]);
+      const paths = await writeGenerated(candidate, generated, transforms);
+      await git(candidate, ['add', '--', ...paths]);
       const staged = (await git(candidate, ['diff', '--cached', '--name-only'])).split('\n').filter(Boolean);
       assertAllowedPaths(staged);
       if (staged.length === 0) {

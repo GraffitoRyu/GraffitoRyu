@@ -12,7 +12,7 @@ import { capturePublisherHooks, verifyRuntimeManifest } from './publish.mjs';
 const sourceDir = path.dirname(fileURLToPath(import.meta.url));
 const run = promisify(execFile);
 
-async function sourcePackage(requestedCommit) {
+export async function sourcePackage(requestedCommit) {
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(requestedCommit)) throw new Error('full source commit required');
   const repo = (await run('git', ['-C', sourceDir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' })).stdout.trim();
   const sourceCommit = (await run('git', ['-C', repo, 'rev-parse', '--verify', `${requestedCommit}^{commit}`], { encoding: 'utf8' })).stdout.trim();
@@ -78,7 +78,7 @@ function receipt({ sourceCommit, stateDir, runtimeDir, runtimeDigest, installedC
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--plan') {
-    process.stdout.write(stableJson({ status: 'plan-only', runtime: 'content-addressed-copy', scheduler: 'external', schedule: 'daily at 00:30 UTC', requiredPrivateValues: ['codexBinary', 'stateDir', 'runtimeDir', 'publisher'] }));
+    process.stdout.write(stableJson({ status: 'plan-only', runtime: 'content-addressed-copy', scheduler: 'external', schedule: 'daily at 00:00 UTC (09:00 KST)', requiredPrivateValues: ['codexBinary', 'stateDir', 'runtimeDir', 'publisher'] }));
     return;
   }
   if (!['--apply', '--remove', '--replace'].includes(args[0]) || args[1] !== '--config' || !args[2]) throw new Error('usage');

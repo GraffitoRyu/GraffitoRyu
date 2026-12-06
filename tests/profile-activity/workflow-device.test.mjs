@@ -172,3 +172,11 @@ test('assertDevicePaths rejects anything outside the device directory', () => {
   assert.throws(() => assertDevicePaths([`devices/d-ffffffff/2026-12-04.json`], SLOT), /unexpected/);
   assertDevicePaths([`devices/${SLOT}/2026-12-04.json`], SLOT);
 });
+
+test('collector LaunchAgent runs the pinned runtime daily and escapes paths', async () => {
+  const { launchAgentPlist, COLLECTOR_LABEL } = await import('../../scripts/profile-activity/install-collector.mjs');
+  const plist = launchAgentPlist({ nodeBinary: '/opt/node/bin/node', runtimeDir: '/rt/abc', configFile: '/state/a&b/device-config.json', logFile: '/state/collector.log', hour: 8, minute: 0, pathEnv: '/usr/bin:/bin' });
+  assert.match(plist, new RegExp(`<string>${COLLECTOR_LABEL}</string>`));
+  assert.match(plist, /<string>\/rt\/abc\/workflow-device\.mjs<\/string>\s*<string>run<\/string>\s*<string>--config<\/string>\s*<string>\/state\/a&amp;b\/device-config\.json<\/string>/);
+  assert.match(plist, /<key>Hour<\/key><integer>8<\/integer><key>Minute<\/key><integer>0<\/integer>/);
+});
