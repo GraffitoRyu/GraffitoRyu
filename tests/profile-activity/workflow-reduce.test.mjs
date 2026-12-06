@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { attachSubagents, kstDate, reduceSessions, turnFacts } from '../../scripts/profile-activity/workflow-reduce.mjs';
+
+const KEY = 'k'.repeat(32);
+const turn = (kinds, extra = {}) => ({
+  startedAt: '2026-12-05T01:00:00Z',
+  events: kinds.map((kind) => ({ kind })),
+  lines: { added: 0, removed: 0 },
+  usage: { input: 0, cacheRead: 0, output: 0 },
+  prs: [],
+  ...extra,
+});
+
+test('kstDate converts to Asia/Seoul calendar dates', () => {
+  assert.equal(kstDate('2026-12-05T14:59:59Z'), '2026-12-05');
+  assert.equal(kstDate('2026-12-05T15:00:00Z'), '2026-12-06');
+  assert.equal(kstDate(1796344287), '2026-12-04');
+  assert.equal(kstDate('nope'), null);
+});
+
+test('turnFacts: verified only when a check follows the last edit', () => {
+  assert.equal(turnFacts(turn(['read', 'edit', 'verify:test'])).verifiedBeforeDone, true);
+  assert.equal(turnFacts(turn(['read', 'edit', 'verify:test', 'edit'])).verifiedBeforeDone, false);
+  assert.equal(turnFacts(turn(['verify:test'])).verifiedBeforeDone, false);
+  assert.equal(turnFacts(turn(['edit', 'read'])).contextFirst, false);
+  assert.equal(turnFacts(turn(['read', 'edit'])).contextFirst, true);
+});
+
+test('turnFacts: browser counts only after a local preview', () => {
+  assert.equal(turnFacts(turn(['edit', 'browser'])).verifiedBeforeDone, false);
+  assert.equal(turnFacts(turn(['localPreview', 'edit', 'browser'])).verifiedBeforeDone, true);
+  assert.equal(turnFacts(turn(['edit', 'localPreview'])).verify.runtime, 1);
+});
+
+test('reduceSessions aggregates per date and source, hashing session ids', () => {
+  const sessions = [
+    { source: 'codex', sessionId: 'a', turns: [turn(['read', 'edit', 'verify:test', 'ask'], { prs: ['o/r#1'], usage: { input: 10, cacheRead: 4, output: 1 } }), turn(['plan', 'delegate', 'intervention'])], looseUsage: [{ at: '2026-12-05T02:00:00Z', input: 5, cacheRead: 0, output: 1 }] },
+    { source: 'claude-code', sessionId: 'b', turns: [turn(['edit'], { startedAt: '2026-12-06T01:00:00Z', lines: { added: 3, removed: 1 } })] },
+  ];
+  const out = reduceSessions(sessions, { hmacKey: KEY });
+  const codex = out['2026-12-05'].codex;
+  assert.deepEqual(codex.turns, { total: 2, change: 1, contextFirst: 1, planned: 1, delegated: 1, verifiedBeforeDone: 1 });
+  assert.deepEqual(codex.decide, { asks: 1, interventions: 1 });
+  assert.deepEqual(codex.usage, { input: 15, cacheRead: 4, output: 2, source: 'local-log' });
+  assert.deepEqual(codex.prs, ['o/r#1']);
+  assert.equal(codex.sessions.length, 1);
+  assert.match(codex.sessions[0], /^[0-9a-f]{24}$/);
+  assert.notEqual(codex.sessions[0], 'a');
+  assert.deepEqual(out['2026-12-06']['claude-code'].lines, { added: 3, removed: 1 });
+});
+
+test('reduceSessions respects the window and requires a key', () => {
+  const sessions = [{ source: 'codex', sessionId: 'a', turns: [turn(['edit'])] }];
+  assert.deepEqual(reduceSessions(sessions, { hmacKey: KEY, from: '2026-12-06' }), {});
+  assert.throws(() => reduceSessions(sessions, { hmacKey: 'short' }), /hmacKey/);
+});
+
+test('attachSubagents merges subagent work into the parent turn by time and drops agent-side asks', () => {
+  const parent = { source: 'codex', sessionId: 'p', subagent: null, turns: [
+    turn([], { startedAt: '2026-12-05T01:00:00Z', events: [{ kind: 'read', at: '2026-12-05T01:00:01Z' }, { kind: 'edit', at: '2026-12-05T01:00:02Z' }] }),
+    turn([], { startedAt: '2026-12-05T02:00:00Z', events: [] }),
+  ] };
+  const child = { source: 'codex', sessionId: 'c', subagent: { parentId: 'p' }, turns: [], orphan: turn([], {
+    startedAt: '2026-12-05T01:00:03Z',
+    events: [{ kind: 'verify:test', at: '2026-12-05T01:00:04Z' }, { kind: 'ask', at: '2026-12-05T01:00:05Z' }],
+    lines: { added: 2, removed: 0 },
+  }) };
+  const orphanless = { source: 'codex', sessionId: 'g', subagent: { parentId: null }, turns: [], orphan: turn(['verify:test']) };
+  assert.deepEqual(attachSubagents([parent, child, orphanless]), { attached: 1, unattached: 1 });
+  assert.deepEqual(parent.turns[0].events.map((event) => event.kind), ['read', 'edit', 'verify:test']);
+  assert.equal(turnFacts(parent.turns[0]).verifiedBeforeDone, true);
+  assert.deepEqual(parent.turns[0].lines, { added: 2, removed: 0 });
+  assert.deepEqual(parent.turns[1].events, []);
+});

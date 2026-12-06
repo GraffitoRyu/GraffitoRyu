@@ -1,0 +1,182 @@
+// Device collector: local Claude Code + Codex logs → validated per-date device summaries.
+// Files are re-parsed only when their size or mtime changed; parsed structure is cached in the private state dir.
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { createZstdDecompress } from 'node:zlib';
+import { addDays, parseDate } from './contract.mjs';
+import { atomicWrite } from './storage.mjs';
+import { RULES_VERSION } from './workflow-classify.mjs';
+import { parseClaudeSession } from './workflow-claude-code.mjs';
+import { parseCodexSession } from './workflow-codex.mjs';
+import { DEVICE_SLOT, parseDeviceSummary } from './workflow-contract.mjs';
+import { attachSubagents, reduceSessions } from './workflow-reduce.mjs';
+
+const ADAPTERS = { 'claude-code': parseClaudeSession, codex: parseCodexSession };
+
+function exactKeys(value, expected, name) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`invalid ${name}`);
+  if (Object.keys(value).sort().join(',') !== [...expected].sort().join(',')) throw new Error(`invalid ${name} keys`);
+}
+
+function absolute(value, name) {
+  if (typeof value !== 'string' || !path.isAbsolute(value)) throw new Error(`invalid ${name}`);
+  return path.normalize(value);
+}
+
+function integer(value, min, max, name) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(`invalid ${name}`);
+  return value;
+}
+
+export function parseDeviceConfig(value) {
+  exactKeys(value, ['schemaVersion', 'deviceSlot', 'stateDir', 'hmacKeyFile', 'roots', 'prOwners', 'backfillDays', 'recomputeDays', 'maxUnknownRatio', 'dataRepo'], 'device config');
+  if (value.schemaVersion !== 1) throw new Error('invalid device config schemaVersion');
+  if (typeof value.deviceSlot !== 'string' || !DEVICE_SLOT.test(value.deviceSlot)) throw new Error('invalid deviceSlot');
+  exactKeys(value.roots, ['claude-code', 'codex'], 'roots');
+  const roots = Object.fromEntries(Object.entries(value.roots).map(([source, list]) => {
+    if (!Array.isArray(list)) throw new Error(`invalid roots.${source}`);
+    return [source, list.map((item) => absolute(item, `roots.${source}`))];
+  }));
+  if (!Array.isArray(value.prOwners) || value.prOwners.some((owner) => typeof owner !== 'string' || !/^[A-Za-z0-9-]+$/.test(owner))) throw new Error('invalid prOwners');
+  if (typeof value.maxUnknownRatio !== 'number' || value.maxUnknownRatio < 0 || value.maxUnknownRatio > 0.2) throw new Error('invalid maxUnknownRatio');
+  exactKeys(value.dataRepo, ['dir', 'remote', 'branch'], 'dataRepo');
+  if (typeof value.dataRepo.remote !== 'string' || !value.dataRepo.remote) throw new Error('invalid dataRepo.remote');
+  if (typeof value.dataRepo.branch !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value.dataRepo.branch) || value.dataRepo.branch.includes('..')) throw new Error('invalid dataRepo.branch');
+  return {
+    schemaVersion: 1,
+    deviceSlot: value.deviceSlot,
+    stateDir: absolute(value.stateDir, 'stateDir'),
+    hmacKeyFile: absolute(value.hmacKeyFile, 'hmacKeyFile'),
+    roots,
+    prOwners: value.prOwners.map((owner) => owner.toLowerCase()),
+    backfillDays: integer(value.backfillDays, 1, 90, 'backfillDays'),
+    recomputeDays: integer(value.recomputeDays, 1, 14, 'recomputeDays'),
+    maxUnknownRatio: value.maxUnknownRatio,
+    dataRepo: { dir: absolute(value.dataRepo.dir, 'dataRepo.dir'), remote: value.dataRepo.remote, branch: value.dataRepo.branch },
+  };
+}
+
+export async function readHmacKey(file) {
+  const info = await lstat(file);
+  if (info.isSymbolicLink() || !info.isFile() || (info.mode & 0o077) !== 0) throw new Error('HMAC key file must be a private regular file');
+  const key = (await readFile(file, 'utf8')).trim();
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('invalid HMAC key');
+  return key;
+}
+
+const STATE_FILE = 'collector-state.json';
+
+export async function readCollectorState(stateDir) {
+  try {
+    const state = JSON.parse(await readFile(path.join(stateDir, STATE_FILE), 'utf8'));
+    exactKeys(state, ['schemaVersion', 'lastUploadedDate'], 'collector state');
+    return { schemaVersion: 1, lastUploadedDate: parseDate(state.lastUploadedDate) };
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export async function writeCollectorState(stateDir, lastUploadedDate) {
+  await atomicWrite(path.join(stateDir, STATE_FILE), { schemaVersion: 1, lastUploadedDate: parseDate(lastUploadedDate) }, stateDir);
+}
+
+// First run backfills; later runs recompute the trailing days and anything missed since the last upload.
+export function collectionWindow({ asOfDate, state, backfillDays, recomputeDays }) {
+  const recomputeFrom = addDays(asOfDate, -(recomputeDays - 1));
+  if (!state) return { from: addDays(asOfDate, -(backfillDays - 1)), to: asOfDate };
+  const missedFrom = addDays(state.lastUploadedDate, 1);
+  const earliest = addDays(asOfDate, -(backfillDays - 1));
+  const from = [missedFrom, recomputeFrom].sort()[0];
+  return { from: from < earliest ? earliest : from, to: asOfDate };
+}
+
+async function* walk(directory) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  // Codex compresses older rollouts in place to .jsonl.zst. When both forms of one session exist, the plain file wins.
+  const plain = new Set(entries.filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl')).map((entry) => entry.name));
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) yield* walk(file);
+    else if (entry.isFile() && entry.name.endsWith('.jsonl')) yield file;
+    else if (entry.isFile() && entry.name.endsWith('.jsonl.zst') && !plain.has(entry.name.slice(0, -4))) yield file;
+  }
+}
+
+async function readLines(file) {
+  const lines = [];
+  const raw = createReadStream(file);
+  const input = file.endsWith('.zst') ? raw.pipe(createZstdDecompress()) : raw;
+  input.setEncoding('utf8');
+  for await (const line of createInterface({ input, crlfDelay: Infinity })) lines.push(line);
+  return lines;
+}
+
+async function parseWithCache(file, source, info, cacheDir) {
+  const cacheFile = path.join(cacheDir, `${createHash('sha256').update(`${source}\0${file}`).digest('hex')}.json`);
+  try {
+    const cached = JSON.parse(await readFile(cacheFile, 'utf8'));
+    if (cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.rulesVersion === RULES_VERSION) return { result: cached.result, cached: true };
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+  }
+  const result = ADAPTERS[source](await readLines(file));
+  await atomicWrite(cacheFile, JSON.stringify({ size: info.size, mtimeMs: info.mtimeMs, rulesVersion: RULES_VERSION, result }), cacheDir);
+  return { result, cached: false };
+}
+
+function kstMidnightMillis(date) {
+  return Date.parse(`${date}T00:00:00+09:00`);
+}
+
+export async function collectDevice(config, hmacKey, window) {
+  const cacheDir = path.join(config.stateDir, 'parse-cache');
+  // A session can only contribute to dates on or before its last write; one day of margin covers clock skew.
+  const sinceMillis = kstMidnightMillis(window.from) - 24 * 3600 * 1000;
+  const sessions = [];
+  const parse = {};
+  const stats = { files: 0, reparsed: 0 };
+  for (const [source, roots] of Object.entries(config.roots)) {
+    parse[source] = { totalRecords: 0, unknownRecords: 0 };
+    for (const root of roots) {
+      for await (const file of walk(root)) {
+        const info = await lstat(file);
+        if (info.mtimeMs < sinceMillis) continue;
+        const { result, cached } = await parseWithCache(file, source, info, cacheDir);
+        stats.files += 1;
+        if (!cached) stats.reparsed += 1;
+        parse[source].totalRecords += result.parse.totalRecords;
+        parse[source].unknownRecords += result.parse.unknownRecords;
+        sessions.push(structuredClone(result));
+      }
+    }
+    const { totalRecords, unknownRecords } = parse[source];
+    if (totalRecords > 0 && unknownRecords / totalRecords > config.maxUnknownRatio) throw new Error(`${source} log format drift: unknown record ratio above limit`);
+  }
+  const subagents = attachSubagents(sessions);
+  const daily = reduceSessions(sessions, { hmacKey, from: window.from, to: window.to });
+  const summaries = {};
+  for (let date = window.from; date <= window.to; date = addDays(date, 1)) {
+    const sources = {};
+    for (const [source, aggregate] of Object.entries(daily[date] ?? {})) {
+      sources[source] = {
+        ...aggregate,
+        // Decision 2026-12-06: only PRs in allow-listed owners are kept (company repositories are on hold).
+        prs: aggregate.prs.filter((ref) => config.prOwners.includes(ref.split('/')[0].toLowerCase())),
+        parse: parse[source],
+      };
+    }
+    summaries[date] = parseDeviceSummary({ schemaVersion: 1, deviceSlot: config.deviceSlot, date, rulesVersion: RULES_VERSION, sources });
+  }
+  return { summaries, stats: { ...stats, subagentsAttached: subagents.attached, subagentsUnattached: subagents.unattached } };
+}

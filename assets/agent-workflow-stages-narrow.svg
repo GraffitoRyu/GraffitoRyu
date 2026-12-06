@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="467" role="img" aria-label="Plan, execute, verify and decide stages">
+<title>Plan, execute, verify and decide stages</title>
+<defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>
+<svg x="50%" overflow="visible"><g transform="translate(-131.5 0)">
+<circle class="src-codex" cx="127" cy="8" r="3.5"/><text x="136" y="12" font-size="10.5" opacity=".8">Codex</text>
+<circle class="src-claude-code" cx="191" cy="8" r="3.5"/><text x="200" y="12" font-size="10.5" opacity=".8">Claude Code</text>
+<rect class="stage" x="0.5" y="24.5" width="262" height="96" rx="6"/>
+<text x="14" y="50" font-size="14" font-weight="600">Plan</text>
+<text x="14" y="78" font-size="11" opacity=".68">Context first</text>
+<circle class="src-codex" cx="141.5" cy="73" r="3.5"/><text x="150" y="78" font-size="13" font-weight="600">96%</text>
+<circle class="src-claude-code" cx="199.5" cy="73" r="3.5"/><text x="208" y="78" font-size="13" font-weight="600">97%</text>
+<text x="14" y="104" font-size="11" opacity=".68">Planned</text>
+<circle class="src-codex" cx="141.5" cy="99" r="3.5"/><text x="150" y="104" font-size="13" font-weight="600">0%</text>
+<circle class="src-claude-code" cx="199.5" cy="99" r="3.5"/><text x="208" y="104" font-size="13" font-weight="600">15%</text>
+<path class="arrow" d="M132 124v11.33m-5 -5l5 5l5 -5"/>
+<rect class="stage" x="0.5" y="139.5" width="262" height="96" rx="6"/>
+<text x="14" y="165" font-size="14" font-weight="600">Execute</text>
+<text x="14" y="193" font-size="11" opacity=".68">Delegated</text>
+<circle class="src-codex" cx="141.5" cy="188" r="3.5"/><text x="150" y="193" font-size="13" font-weight="600">11%</text>
+<circle class="src-claude-code" cx="199.5" cy="188" r="3.5"/><text x="208" y="193" font-size="13" font-weight="600">7%</text>
+<text x="14" y="219" font-size="11" opacity=".68">Change turns</text>
+<circle class="src-codex" cx="141.5" cy="214" r="3.5"/><text x="150" y="219" font-size="13" font-weight="600">678</text>
+<circle class="src-claude-code" cx="199.5" cy="214" r="3.5"/><text x="208" y="219" font-size="13" font-weight="600">62</text>
+<path class="arrow" d="M132 239v11.33m-5 -5l5 5l5 -5"/>
+<rect class="stage" x="0.5" y="254.5" width="262" height="96" rx="6"/>
+<text x="14" y="280" font-size="14" font-weight="600">Verify</text>
+<text x="249" y="280" font-size="10.5" text-anchor="end" opacity=".62">5598 checks</text>
+<clipPath id="mix-clip-narrow"><rect x="14" y="292" width="235" height="10" rx="3"/></clipPath><rect class="track" x="14" y="292" width="235" height="10" rx="3"/><g clip-path="url(#mix-clip-narrow)"><rect class="mix-test" x="14.0" y="292" width="114.0" height="10"/><rect class="mix-typeLint" x="128.0" y="292" width="119.6" height="10"/><rect class="mix-build" x="247.6" y="292" width="0.2" height="10"/><rect class="mix-runtime" x="247.8" y="292" width="1.4" height="10"/></g><rect class="mix-test" x="14" y="316" width="8" height="8" rx="1.5"/><text x="27" y="324" font-size="11" opacity=".8">Test 49%</text><rect class="mix-typeLint" x="132" y="316" width="8" height="8" rx="1.5"/><text x="145" y="324" font-size="11" opacity=".8">Lint 51%</text><rect class="mix-build" x="14" y="336" width="8" height="8" rx="1.5"/><text x="27" y="344" font-size="11" opacity=".8">Build 0%</text><rect class="mix-runtime" x="132" y="336" width="8" height="8" rx="1.5"/><text x="145" y="344" font-size="11" opacity=".8">Run 1%</text>
+<path class="arrow" d="M132 354v11.33m-5 -5l5 5l5 -5"/>
+<rect class="stage" x="0.5" y="369.5" width="262" height="96" rx="6"/>
+<text x="14" y="395" font-size="14" font-weight="600">Decide</text>
+<text x="14" y="423" font-size="11" opacity=".68">Asks / 10 turns</text>
+<circle class="src-codex" cx="141.5" cy="418" r="3.5"/><text x="150" y="423" font-size="13" font-weight="600">n/a</text>
+<circle class="src-claude-code" cx="199.5" cy="418" r="3.5"/><text x="208" y="423" font-size="13" font-weight="600">0.8</text>
+<text x="14" y="449" font-size="11" opacity=".68">Interventions</text>
+<circle class="src-codex" cx="141.5" cy="444" r="3.5"/><text x="150" y="449" font-size="13" font-weight="600">33</text>
+<circle class="src-claude-code" cx="199.5" cy="444" r="3.5"/><text x="208" y="449" font-size="13" font-weight="600">7</text>
+</g></svg>
+</svg>

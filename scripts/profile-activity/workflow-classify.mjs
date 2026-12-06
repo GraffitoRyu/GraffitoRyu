@@ -1,0 +1,117 @@
+// Classification rules for agent workflow metrics.
+// Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
+export const RULES_VERSION = 1;
+
+export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime'];
+
+const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
+
+const VERIFY_RULES = [
+  ['test', new RegExp(String.raw`\b(?:vitest|jest|pytest|playwright\s+test|node\s+--test|go\s+test|cargo\s+test|swift\s+test|xcodebuild\b[^\n]*\btest)\b|\b${PM}test(?::[\w-]+)?\b`)],
+  ['typeLint', new RegExp(String.raw`\b(?:tsc|eslint|biome|ruff|mypy|stylelint|prettier\s+--check|git\s+diff\s+(?:--cached\s+)?--check)\b|\b${PM}(?:lint|typecheck|type-check|check-types)(?::[\w-]+)?\b`)],
+  ['build', new RegExp(String.raw`\b(?:next\s+build|vite\s+build|turbo\s+(?:run\s+)?build|cargo\s+build|go\s+build|xcodebuild)\b|\b${PM}build(?::[\w-]+)?\b`)],
+  ['runtime', /\bcurl\b[^\n|;&]*\b(?:localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)\b/],
+];
+
+const READ_SEGMENT = /^(?:cat|head|tail|less|rg|grep|egrep|find|fd|ls|tree|wc|jq|sed\s+-n|awk|git\s+(?:log|diff|show|status|blame|grep|ls-files))\b/;
+const EDIT_COMMAND = /\bsed\s+-i\b|\bperl\s+-pi\b|\bapply_patch\b/;
+const SAFE_REDIRECT_TARGET = /^(?:\/dev\/|\/tmp\/|\/private\/tmp\/|&\d)/;
+
+function segments(command) {
+  return command
+    .split(/\n|&&|\|\||;|\|/)
+    .map((part) => part.trim().replace(/^(?:\(|\{|sudo\s+|env\s+(?:\w+=\S+\s+)*|\w+=\S+\s+)+/, '').trim())
+    .filter(Boolean);
+}
+
+function writesFile(command) {
+  if (EDIT_COMMAND.test(command)) return true;
+  for (const match of command.matchAll(/(?<![0-9&<>])>>?\s*("?)([^\s"'|;&]+)\1/g)) {
+    if (!SAFE_REDIRECT_TARGET.test(match[2])) return true;
+  }
+  return /\btee\s+(?:-a\s+)?(?!\/dev\/|\/tmp\/|\/private\/tmp\/)[^\s|;&-]/.test(command);
+}
+
+// An ad-hoc assertion script (python/node via heredoc or -c/-e) counts as a test,
+// unless it also writes files (then it is an editing script that merely mentions assert).
+function isInlineAssertion(command) {
+  if (!/\b(?:python3?|node)\b[^\n]*(?:<<|\s-[ce]\s)/.test(command)) return false;
+  if (/open\([^)\n]*,\s*['"][wa]|\.write_text\(|writeFileSync\(|writeFile\(/.test(command)) return false;
+  return /(?:^|[\n;"'{]\s*)(?:await\s+)?assert\b(?:\.\w+)?\s*[(\w]/.test(command);
+}
+
+// Returns the event kinds a shell command contributes, in a stable order.
+export function classifyCommand(command) {
+  if (typeof command !== 'string' || !command.trim()) return [];
+  const kinds = [];
+  if (segments(command).some((part) => READ_SEGMENT.test(part))) kinds.push('read');
+  if (writesFile(command)) kinds.push('edit');
+  for (const [kind, rule] of VERIFY_RULES) {
+    if (rule.test(command) || (kind === 'test' && isInlineAssertion(command))) kinds.push(`verify:${kind}`);
+  }
+  if (/\bgh\s+pr\s+create\b/.test(command)) kinds.push('pr');
+  return kinds;
+}
+
+const LOCAL_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost|[\w.-]+\.test)(?::\d+)?(?:\/|$)/i;
+
+export function isLocalUrl(value) {
+  return typeof value === 'string' && LOCAL_URL.test(value);
+}
+
+const CLAUDE_TOOL_KINDS = new Map([
+  ['Read', ['read']], ['Grep', ['read']], ['Glob', ['read']], ['LS', ['read']], ['NotebookRead', ['read']],
+  ['WebFetch', ['read']], ['WebSearch', ['read']],
+  ['Edit', ['edit']], ['MultiEdit', ['edit']], ['Write', ['edit']], ['NotebookEdit', ['edit']],
+  ['TodoWrite', ['plan']], ['mcp__ccd_turn__update_plan', ['plan']],
+  ['ExitPlanMode', ['plan', 'ask']],
+  ['Agent', ['delegate']], ['Task', ['delegate']],
+  ['AskUserQuestion', ['ask']],
+]);
+
+// Claude Code tool_use block → event kinds.
+export function classifyClaudeTool(name, input = {}) {
+  if (typeof name !== 'string') return [];
+  if (CLAUDE_TOOL_KINDS.has(name)) return CLAUDE_TOOL_KINDS.get(name);
+  if (name === 'Bash') return classifyCommand(input?.command);
+  if (/^mcp__(?:remote-devices__)?Claude_Browser__preview_start$/.test(name)) return input?.name || isLocalUrl(input?.url) ? ['localPreview'] : ['browser'];
+  if (/^mcp__(?:remote-devices__)?Claude_Browser__|^mcp__claude-in-chrome__/.test(name)) {
+    return isLocalUrl(input?.url) ? ['localPreview'] : ['browser'];
+  }
+  if (/^mcp__Claude_Code_iOS_Simulator__/.test(name)) return ['verify:runtime'];
+  return [];
+}
+
+const CODEX_FUNCTION_KINDS = new Map([
+  ['spawn_agent', ['delegate']],
+  ['update_plan', ['plan']],
+  ['create_goal', ['plan']],
+  ['request_user_input', ['ask']],
+]);
+
+export function classifyCodexFunction(name) {
+  return CODEX_FUNCTION_KINDS.get(name) ?? [];
+}
+
+const PR_URL = /https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)/g;
+
+export function extractPrRefs(text) {
+  if (typeof text !== 'string') return [];
+  return [...new Set([...text.matchAll(PR_URL)].map((match) => `${match[1]}#${match[2]}`))];
+}
+
+export function countLines(text) {
+  if (typeof text !== 'string' || text === '') return 0;
+  return text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+}
+
+export function countDiffLines(diff) {
+  let added = 0;
+  let removed = 0;
+  if (typeof diff !== 'string') return { added, removed };
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+') && !line.startsWith('+++')) added += 1;
+    else if (line.startsWith('-') && !line.startsWith('---')) removed += 1;
+  }
+  return { added, removed };
+}

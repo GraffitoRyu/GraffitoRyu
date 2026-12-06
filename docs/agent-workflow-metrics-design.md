@@ -1,0 +1,286 @@
+# Agent workflow metrics — 설계 문서
+
+- 상태: v1 첫 게시 (이 Mac 데이터 기준 정적 스냅샷, 자동 갱신 연동 전)
+- 작성일: 2026-12-06
+- 대상 저장소: `GraffitoRyu/GraffitoRyu` (공개), `GraffitoRyu/profile-activity-data` (비공개)
+
+## 1. 목적
+
+프로필의 `Agent-Driven Development` 섹션이 말하는 **Plan → Execute → Verify → Decide** 흐름을 실제 작업 기록으로 보여준다. "AI를 얼마나 많이 쓰는가"가 아니라 **AI에게 어떻게 일을 맡기고, 어떻게 검증하고, 어디서 사람이 판단하는가**를 드러내는 것이 목표다.
+
+### 비목적
+
+- 토큰 사용량이나 비용 자체를 성과로 내세우지 않는다. 토큰은 효율 지표의 분모로만 쓴다.
+- 점수나 순위를 매기지 않는다. 지표는 일하는 방식의 구성비로 보여준다.
+- 개별 작업, 프로젝트, 회사 업무의 내용을 공개하지 않는다.
+
+## 2. 설계 원칙
+
+1. **결과와 규율이 투입량보다 먼저다.** 대시보드 상단은 결과와 검증 지표가 차지한다.
+2. **사람의 판단이 보여야 한다.** 질문, 승인, 중단, 교정은 실패가 아니라 협업의 증거로 표시한다.
+3. **도구에 묶이지 않는다.** Codex와 Claude Code를 같은 정의로 측정한다. 집계는 도구별(`codex`, `claude-code`)로 보존하고, 공개 화면에서는 합계를 기본으로 하되 플랫폼별 범례 구분 표현은 시안을 보고 정한다.
+4. **분모를 함께 공개한다.** 모든 비율은 `n`과 함께 보인다. 표본이 적으면(`n < 20`) 비율 대신 "표본 부족"을 표시한다.
+5. **판정 규칙을 공개한다.** 무엇을 "검증"으로 셌는지 이 문서 7절에 명시한다. 추정치임을 숨기지 않는다.
+6. **실패하면 닫힌다(fail-closed).** 수집, 검증, 스키마 중 하나라도 실패하면 기존 공개 파일을 그대로 둔다.
+
+## 3. 측정 단위
+
+| 용어 | 정의 |
+|---|---|
+| **작업 턴** | 사람의 요청 1건에서 에이전트가 응답을 끝낼 때까지. Claude Code는 사용자 프롬프트(도구 결과·메타 메시지 제외) 1건, Codex는 `task_started`~`task_complete` 1쌍. 서브에이전트 내부 턴은 부모 턴에 포함한다. |
+| **변경 턴** | 파일을 바꾼 작업 턴. Claude Code `Edit`·`Write`·`NotebookEdit`, Codex `apply_patch`, 또는 파일을 쓰는 셸 명령(7절)이 하나 이상 있는 턴. |
+| **검증 행동** | 7절의 검증 규칙에 맞는 도구 호출. |
+| **에이전트 PR** | 작업 턴 안에서 생성되었거나 연결된 PR. Claude Code `pr-link` 기록, Codex의 `gh pr create` 실행 결과에서 얻는다. |
+
+날짜는 KST 기준이며, 작업 턴은 시작 시각의 날짜에 속한다.
+
+## 4. 지표 정의
+
+### 4.1 Plan — 맥락을 먼저 파악하는가
+
+| 지표 | 계산 | 공개 |
+|---|---|---|
+| 맥락 우선률 | 첫 파일 변경 전에 읽기·검색 행동이 있었던 변경 턴 ÷ 변경 턴 | 비율 + n |
+| 계획 수립 턴 | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`, Codex goal 생성)를 쓴 턴 ÷ 작업 턴 | 비율 |
+
+### 4.2 Execute — 어떻게 위임하는가
+
+| 지표 | 계산 | 공개 |
+|---|---|---|
+| 위임률 | 서브에이전트(`Agent`, Codex `spawn_agent`)를 쓴 턴 ÷ 작업 턴 | 비율 |
+| 변경 규모 | 추가·삭제한 줄 수의 30일 합계 | 합계 (보조 지표) |
+
+### 4.3 Verify — 완료를 선언하기 전에 확인하는가 (핵심 지표)
+
+| 지표 | 계산 | 공개 |
+|---|---|---|
+| **완료 전 검증률** | 마지막 파일 변경 이후 검증 행동이 1회 이상 있는 변경 턴 ÷ 변경 턴 | 비율 + n, **대시보드 대표 지표** |
+| 검증 종류 구성 | 검증 행동을 테스트, 타입·린트, 빌드, 런타임(브라우저·시뮬레이터)으로 나눈 비율 | 구성비 막대 |
+| 자기 교정 루프 | 검증이 실패한 뒤 다시 변경하고 재검증해 통과한 횟수 | 횟수 (v1.1, 실패·통과 판정이 안정된 뒤) |
+
+### 4.4 Decide — 사람이 어디서 판단하는가
+
+| 지표 | 계산 | 공개 |
+|---|---|---|
+| 판단 지점 | 에이전트가 사람에게 묻거나 승인을 받은 횟수(`AskUserQuestion`, 계획 승인, 권한 결정) ÷ 작업 턴 × 10 | "10턴당 n회" |
+| 개입 | 사람이 중단·거부한 횟수(Claude Code 중단 기록·권한 거부, Codex `turn_aborted`) | 횟수 |
+
+해석 원칙: 판단 지점이 0에 가까운 것은 좋은 신호가 아니다. 대시보드 문구는 "사람이 결정한 지점"으로 표현하고, 높고 낮음에 가치 판단을 붙이지 않는다.
+
+### 4.5 Outcome — 결과로 이어졌는가
+
+| 지표 | 계산 | 공개 |
+|---|---|---|
+| 에이전트 PR 병합 수 | 30일 안에 병합된 에이전트 PR 수 | 개수 |
+| 병합률 | 병합 ÷ (병합 + 닫힘), 열린 PR 제외 | 비율 |
+| 리드타임 | PR 생성부터 병합까지 걸린 시간의 중앙값 | 시간 |
+| 되돌림률 | 병합 후 14일 안에 revert된 에이전트 PR ÷ 병합 | 비율 |
+
+GitHub API로 PR 상태를 조회한다. 저장소 이름과 PR 번호는 비공개 저장소에만 남기고 공개 화면에는 개수와 비율만 나간다.
+
+### 4.6 Efficiency — 보조 지표
+
+| 지표 | 계산 | 공개 |
+|---|---|---|
+| 캐시 재사용률 | 캐시 읽기 토큰 ÷ 전체 입력 토큰 | 비율 |
+| 병합 PR당 토큰 | 30일 토큰 ÷ 30일 병합 에이전트 PR | 값 (하단 작게) |
+
+Codex 토큰은 기존처럼 계정 단위 공식 API(`account/usage/read`)를 쓰고, Claude Code 토큰은 로그의 `usage` 필드를 합산한다.
+
+## 5. 공개·비공개 경계
+
+| 데이터 | 기기 로컬 | 비공개 저장소 | 공개 프로필 |
+|---|---|---|---|
+| 원본 로그, 프롬프트, 응답, 명령 원문 | 원래 위치에만 | ✗ | ✗ |
+| 경로, 저장소명, 브랜치, 이슈 키 | 읽기만 함 | ✗ | ✗ |
+| 세션 ID | 읽기만 함 | HMAC 해시만 (중복 제거용) | ✗ |
+| PR 저장소·번호 | — | ✓ (결과 조회용) | ✗ |
+| 기기 식별 | — | 무작위 슬롯 ID | ✗ |
+| 날짜별 개수·합계 | — | ✓ | 30일 집계·비율만 |
+
+HMAC 키는 두 기기의 로컬 설정에만 두며 어떤 저장소에도 커밋하지 않는다.
+
+## 6. 구조
+
+```
+[기기 A: 이 Mac]                         [기기 B: Mac mini]
+ Claude Code 로그 ─┐                      Claude Code 로그 ─┐
+ Codex 로그 ───────┼→ device collector     Codex 로그 ───────┼→ device collector
+                   │   (증분 파싱, 정규화)                   │
+                   └→ devices/<slot>/YYYY-MM-DD.json          └→ devices/<slot>/YYYY-MM-DD.json
+                                  │                                   │
+                                  └──────→ profile-activity-data (private) ←──┘
+                                                       │
+                                  [Mac mini, 매일 09:30 KST]
+                                   merge → GitHub PR 결과 조회 → 검증 → 렌더
+                                                       │
+                                  GraffitoRyu/GraffitoRyu (public)
+                                   metrics/agent-workflow.json
+                                   assets/agent-workflow.svg, assets/agent-workflow-ko.svg
+```
+
+### 6.1 기기 수집기 (device collector)
+
+- 두 기기 모두 같은 코드를 실행한다. 실행 시각은 08:00 KST이며, 기기가 잠들어 있었다면 깨어난 뒤 launchd가 실행한다.
+- **증분 파싱:** 파일별 커서(경로 해시, inode, 크기, 마지막 오프셋)를 로컬 상태 디렉터리에 둔다. Codex 로그만 7.7GB라 전체 재파싱은 하지 않는다.
+- **재계산 창:** 자정을 넘긴 세션과 늦게 기록된 이벤트를 위해 최근 3일은 매번 다시 계산해 덮어쓴다.
+- **압축 로그:** Codex는 며칠 지난 세션을 같은 폴더에서 `.jsonl.zst`로 압축한다. 수집기는 Node 내장 zstd로 압축본도 읽고, 같은 세션의 원본 `.jsonl`이 있으면 원본만 센다.
+- **보존 기간:** Claude Code는 기본 설정에서 오래된 대화 기록을 정리한다(`cleanupPeriodDays`). 매일 요약을 비공개 저장소에 남기므로 원본이 지워져도 집계는 유지된다.
+- **어댑터 분리:** `claude-code` 어댑터와 `codex` 어댑터가 각자 로그를 읽어 공통 이벤트(`turn`, `read`, `edit`, `verify`, `plan`, `delegate`, `ask`, `interrupt`, `pr`, `usage`)로 바꾼다. 로그 형식이 바뀌어 알 수 없는 구조가 일정 비율을 넘으면 그 날짜를 업로드하지 않고 실패로 기록한다.
+- 비공개 저장소에 push할 때는 기기 전용 경로(`devices/<slot>/`)만 바꾼다. 충돌이 나면 rebase 후 1회 재시도하고, 강제 push는 하지 않는다.
+
+### 6.2 합산·게시기 (Mac mini)
+
+1. 비공개 저장소를 가져와 기기별 일일 요약을 검증한다.
+2. 세션 해시로 중복을 제거하고 날짜별로 합산한다.
+3. 에이전트 PR 목록으로 GitHub API를 조회해 병합 여부, 리드타임, revert를 계산한다. 조회 결과는 비공개 저장소의 `outcomes/`에 캐시한다.
+4. 공개 스키마로 줄이고 검증한 뒤 SVG 2종(영문·한글)을 렌더한다.
+5. 기존 게시 절차(격리 worktree, 허용 경로 검사, hook 검증, 강제 push 금지)로 공개 저장소에 반영한다.
+
+**기기 누락 처리:** 한 기기의 요약이 2일 넘게 없으면 그대로 게시하되 공개 JSON의 `coverage`를 `partial`로 표시한다. 기기 수는 공개하지 않는다.
+
+## 7. 판정 규칙
+
+Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문자열을 기준으로 판정한다.
+
+| 분류 | 규칙 (요약) |
+|---|---|
+| 읽기·검색 | `Read`, `Grep`, `Glob`, `cat`·`sed -n`·`rg`·`grep`·`find`·`ls`·`git log/diff/show/status` |
+| 파일 변경 | `Edit`, `Write`, `NotebookEdit`, `apply_patch`, 셸 리다이렉션으로 파일 쓰기, `sed -i` |
+| 검증: 테스트 | 패키지 매니저 `test` 스크립트, `vitest`, `jest`, `pytest`, `playwright test`, `node --test`, `go test`, `cargo test`, **인라인 단언 스크립트**(python/node heredoc·`-c`·`-e` 안의 `assert`, 파일을 쓰는 스크립트는 제외) |
+| 검증: 타입·린트 | `tsc`, `typecheck`, `eslint`, `lint`, `biome`, `ruff`, `mypy`, `prettier --check`, `git diff --check` |
+| 검증: 빌드 | `build` 스크립트, `next build`, `vite build`, `xcodebuild` |
+| 검증: 런타임 | 브라우저 도구(`Claude_Browser`, `claude-in-chrome`, Codex 브라우저), iOS 시뮬레이터, `curl`로 로컬 서버 확인 |
+| 계획 | `update_plan`, `TodoWrite`, `ExitPlanMode`, Codex `create_goal` |
+| 위임 | `Agent`, Codex `spawn_agent` |
+| 판단 지점 | `AskUserQuestion`, 계획 승인, 사용자가 답한 권한 요청 |
+| 개입 | 사용자 중단 기록, 권한 거부, Codex `turn_aborted` |
+
+규칙은 코드의 단일 표(`workflow-classify.mjs`)로 관리하고, 표가 바뀌면 공개 JSON의 `rulesVersion`을 올린다. 규칙 변경 전후의 값은 같은 기준으로 비교하지 않는다.
+
+추가 판정 원칙:
+
+- **서브에이전트 귀속:** 서브에이전트 세션(Codex `source.subagent.thread_spawn.parent_thread_id`, Claude Code sidechain 전용 transcript)의 작업은 시각 기준으로 부모 세션의 해당 턴에 합친다. 서브에이전트 안의 질문·중단은 에이전트 간 상호작용이므로 판단 지점·개입에서 제외한다. 부모가 없는 서브에이전트(Codex 승인 검토 guardian 등)는 토큰 사용량만 집계한다.
+- **사람의 개입만 센다:** Claude Code `toolDenialKind`가 `user-rejected`, `interrupted`, `cancelled`인 경우만 개입으로 센다. `automode-blocked`, `permission-rule`처럼 규칙이나 분류기가 막은 경우는 제외한다.
+
+### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
+
+- **Codex 판단 지점:** Codex는 사람에게 묻는 일을 도구 호출 없이 일반 응답으로 하는 경우가 많아 `asks`가 0으로 나온다. Codex 판단 지점은 v1에서 "측정 불가"로 표시하고, 도구별 범례를 쓸 경우 해당 칸을 비운다.
+- **Codex PR 연결:** 최근 30일 Codex 세션에서 `gh pr create` 결과로 연결된 PR이 0건이었다. 다른 경로(GitHub 앱·MCP 등)로 PR을 만든 경우를 찾는 규칙은 결과 지표 구현 단계에서 보강한다.
+- **런타임 검증:** 브라우저 도구는 같은 턴에 로컬 미리보기가 있을 때만 검증으로 센다. 원격 스테이징 확인은 v1에서 세지 않는다.
+- **변경 줄 수:** Codex는 `FileChange`(apply_patch) 기록만 줄 수를 알 수 있다. 셸로 파일을 고친 턴은 변경 턴으로는 세지만 줄 수는 0으로 남는다. 줄 수는 보조 지표로만 쓴다.
+- **검증 실행 ≠ 검증 통과:** v1은 검증을 실행했는지를 센다. 통과 여부는 Codex에만 종료 코드가 있어 v1.1 자기 교정 루프에서 다룬다.
+
+## 8. 스키마
+
+### 8.1 기기 일일 요약 (비공개)
+
+```json
+{
+  "schemaVersion": 1,
+  "deviceSlot": "d-7f3a",
+  "date": "2026-12-05",
+  "rulesVersion": 1,
+  "sources": { "codex": { "...": "아래와 같은 구조" }, "claude-code": { "...": "아래와 같은 구조" } }
+}
+```
+
+`sources`의 각 항목 구조:
+
+```json
+{
+  "sessions": ["<hmac>", "..."],
+  "turns": { "total": 0, "change": 0, "contextFirst": 0, "planned": 0, "delegated": 0, "verifiedBeforeDone": 0 },
+  "verify": { "test": 0, "typeLint": 0, "build": 0, "runtime": 0 },
+  "decide": { "asks": 0, "interventions": 0 },
+  "lines": { "added": 0, "removed": 0 },
+  "usage": { "input": 0, "cacheRead": 0, "output": 0, "source": "local-log" },
+  "prs": [{ "repoHmac": "<hmac>", "ref": "<private: owner/name#n>" }],
+  "parse": { "unknownRecords": 0, "totalRecords": 0 }
+}
+```
+
+### 8.2 공개 지표 (`metrics/agent-workflow.json`)
+
+```json
+{
+  "schemaVersion": 1,
+  "metricScope": "agent-workflow",
+  "rulesVersion": 1,
+  "timezone": "Asia/Seoul",
+  "window": { "from": "2026-11-06", "to": "2026-12-05" },
+  "coverage": "complete",
+  "summary": {
+    "verifiedBeforeDone": { "rate": 0.0, "n": 0 },
+    "contextFirst": { "rate": 0.0, "n": 0 },
+    "planned": { "rate": 0.0, "n": 0 },
+    "delegated": { "rate": 0.0, "n": 0 },
+    "decisionPointsPer10Turns": 0.0,
+    "interventions": 0,
+    "agentPrsMerged": 0,
+    "mergeRate": { "rate": 0.0, "n": 0 },
+    "medianLeadTimeHours": 0.0,
+    "revertRate": { "rate": 0.0, "n": 0 },
+    "cacheReuseRate": 0.0,
+    "tokensPerMergedPr": 0
+  },
+  "verifyMix": { "test": 0.0, "typeLint": 0.0, "build": 0.0, "runtime": 0.0 },
+  "days": [{ "date": "2026-11-06", "turns": 0, "changeTurns": 0, "verifiedBeforeDone": 0 }]
+}
+```
+
+검증 규칙: 정확한 키 집합, 30일 연속 날짜, 모든 비율은 0~1, `n < 20`이면 `rate`는 `null`.
+
+## 9. 대시보드 시안 (텍스트)
+
+```
+Agent workflow · last 30 days                                   rules v1
+
+  VERIFIED BEFORE DONE        MERGED AGENT PRs        HUMAN DECISION POINTS
+  87%  (n=214)                23  · 91% merge rate    3.1 / 10 turns
+
+  Plan ── Execute ── Verify ── Decide
+  context-first 78%   delegated 24%   test 52 · type/lint 21 · runtime 18 · build 9   asks · interventions
+
+  [30일 막대: 일별 변경 턴, Codex(아래)·Claude Code(위)를 플랫폼 색으로 쌓음]
+
+  lead time 6.2h median · revert 0% · cache reuse 89% · tokens/merged PR 41M
+```
+
+README의 Plan, Execute, Verify, Decide 흐름도와 같은 순서와 색을 쓴다. 숫자는 예시다.
+
+실제 게시본은 요약·단계·일별 세 장의 SVG로 나뉘고, 각각 데스크톱용과 좁은 화면용(`<picture>`, `max-width: 1279px`)이 있다. 제목·기간·캡션·주석 같은 단순 텍스트만 README 마크다운에 둔다. 일별 막대에는 검증 여부를 나누어 표시하지 않는다. 검증은 요약의 완료 전 검증률로만 보여 준다.
+
+## 10. 기존 시스템 변경
+
+- `scripts/profile-activity/`에 `adapters/claude-code.mjs`, `adapters/codex.mjs`, `classify.mjs`, `device-collect.mjs`, `merge.mjs`, `outcomes.mjs`, `render-workflow.mjs`를 추가한다.
+- `publish.mjs`의 `GENERATED_PATHS`에 새 공개 파일 3개를 추가한다. 기존 Codex 파일을 유지할지는 열린 질문 2에 따른다.
+- 설정 스키마를 `schemaVersion: 3`으로 올리고, 기기 역할(`collector` / `collector+publisher`), 데이터 저장소, HMAC 키 경로를 추가한다.
+- 설치 영수증과 런타임 manifest 검증 방식은 그대로 쓴다.
+- `AGENTS.md`의 허용 경로 목록과 `docs/profile-activity.md`를 갱신한다.
+- README 변경은 자동 실행이 아니라 사람이 승인한 1회성 커밋으로 한다.
+
+## 11. 검증 계획
+
+- 어댑터: 실제 로그에서 구조만 남긴 합성 fixture로 단위 테스트. 원본 로그는 fixture로 쓰지 않는다.
+- 분류 규칙: 규칙 표의 각 행에 대해 맞는 예와 틀린 예 테스트.
+- 공개 스키마: 금지 필드(경로, 저장소명, 기기 ID)가 들어가면 실패하는 테스트.
+- 합산: 두 기기 중복 세션, 누락 기기, 자정 경계, 규칙 버전 변경 시나리오.
+- 게시: 기존 테스트 유지, dry-run으로 생성 파일 diff 확인.
+- 실제 데이터 dry-run 결과(SVG)를 승인받은 뒤 첫 게시.
+
+## 12. 구현 순서
+
+1. 분류 규칙과 어댑터 2종, 단위 테스트
+2. 기기 수집기와 비공개 저장소 업로드 (이 Mac에서 dry-run)
+3. 합산기, GitHub 결과 조회, 공개 스키마
+4. SVG 렌더러 2종, 실제 데이터 시안 공유
+5. 이 Mac 설치 → Mac mini 설치 → 1주일 병행 확인 → README 반영
+
+## 13. 결정 사항 (2026-12-06)
+
+1. **회사 저장소 PR:** 보류. 결정 전까지 결과 지표는 개인 저장소 PR만 집계하고, 회사 조직 저장소 PR은 수집 단계에서 제외한다.
+2. **기존 Codex 대시보드:** 이 섹션으로 통합한다. README에서 별도 그림은 빼고, Codex 토큰은 계정 API 수치로 주석에 넣는다. 기존 게시기가 갱신하는 파일은 자동 갱신 연동 전까지 그대로 둔다.
+3. **Claude Code 토큰:** 출처 명시를 전제로 승인. 합산 방식과 플랫폼별 범례 구분 표현은 시안을 보고 결정한다. 이를 위해 사용량과 행동 지표를 도구별로 나눠 집계한다.
+4. **대표 지표:** "완료 전 검증률"을 대시보드 맨 앞에 둔다.
+5. **일별 차트:** 최근 30일 변경 턴을 플랫폼별로 쌓은 막대. 히트맵은 데이터가 충분히 쌓인 뒤에 다시 검토한다. 작업 시간·검증 통과율은 v1에서 차트에 넣지 않는다.

@@ -42,11 +42,42 @@ I set the scope and use Codex to implement, refactor, and review code, and to au
 
 I keep product context explicit and verify runtime behavior; the full agreed workflow and acceptance criteria define completion.
 
-<a href="https://chatgpt.com/u/yth.gpt">
-  <img src="./assets/codex-activity.svg" alt="Codex account activity dashboard" width="900" />
-</a>
+### Agent workflow
 
-[ChatGPT profile](https://chatgpt.com/u/yth.gpt) · [한국어 보기 →](./assets/codex-activity-ko.svg) · [How it works](./docs/profile-activity.md)
+<sub>Plan → Execute → Verify → Decide · last 30 days</sub>
+
+<!-- agent-workflow:summary:start -->
+<picture>
+  <source media="(max-width: 1279px)" srcset="./assets/agent-workflow-summary-narrow.svg">
+  <img src="./assets/agent-workflow-summary.svg" alt="Verified before done 60% of 740 change turns" width="836">
+</picture>
+
+<sub>740 change turns · a test, type/lint, build or runtime check ran after the last edit · 2026-11-06 — 2026-12-05</sub>
+<!-- agent-workflow:summary:end -->
+
+<!-- agent-workflow:stages:start -->
+<picture>
+  <source media="(max-width: 1279px)" srcset="./assets/agent-workflow-stages-narrow.svg">
+  <img src="./assets/agent-workflow-stages.svg" alt="Plan, execute, verify and decide stage metrics" width="836">
+</picture>
+<!-- agent-workflow:stages:end -->
+
+<!-- agent-workflow:daily:start -->
+**Change turns per day**
+
+<picture>
+  <source media="(max-width: 1279px)" srcset="./assets/agent-workflow-daily-narrow.svg">
+  <img src="./assets/agent-workflow-daily.svg" alt="Change turns per day for 30 days, stacked by platform" width="836">
+</picture>
+
+<sub>Last 30 days. Each bar stacks Codex (bottom) and Claude Code (top). Share above: all turns per platform.</sub>
+<!-- agent-workflow:daily:end -->
+
+<!-- agent-workflow:notes:start -->
+<sub>Rates appear at n ≥ 20 · Codex records questions as plain replies, so asks are n/a · Tokens Codex 15.97B (account API) · Claude Code 468.0M (local logs, cache 99%) · rules v1 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
+<!-- agent-workflow:notes:end -->
+
+[ChatGPT profile](https://chatgpt.com/u/yth.gpt) · [How it works](./docs/profile-activity.md)
 
 ## Tech Stack
 

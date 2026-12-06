@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Device entry point: collect local agent logs and upload numbers-only daily summaries to the private data repo.
+//   node workflow-device.mjs run --config <device-config.json> [--dry-run] [--as-of YYYY-MM-DD]
+import { readFile } from 'node:fs/promises';
+import { latestCompleteKstDate, parseDate, stableJson } from './contract.mjs';
+import { collectDevice, collectionWindow, parseDeviceConfig, readCollectorState, readHmacKey, writeCollectorState } from './workflow-collect.mjs';
+import { uploadSummaries } from './workflow-upload.mjs';
+
+function argumentsFor(argv) {
+  const [command, ...rest] = argv;
+  const configIndex = rest.indexOf('--config');
+  if (command !== 'run' || configIndex < 0 || !rest[configIndex + 1]) throw new Error('usage');
+  const dateIndex = rest.indexOf('--as-of');
+  return { configFile: rest[configIndex + 1], dryRun: rest.includes('--dry-run'), asOfDate: dateIndex < 0 ? null : parseDate(rest[dateIndex + 1]) };
+}
+
+async function main() {
+  const args = argumentsFor(process.argv.slice(2));
+  const config = parseDeviceConfig(JSON.parse(await readFile(args.configFile, 'utf8')));
+  const hmacKey = await readHmacKey(config.hmacKeyFile);
+  const asOfDate = args.asOfDate ?? latestCompleteKstDate();
+  const state = await readCollectorState(config.stateDir);
+  const window = collectionWindow({ asOfDate, state, backfillDays: config.backfillDays, recomputeDays: config.recomputeDays });
+  const { summaries, stats } = await collectDevice(config, hmacKey, window);
+  const upload = await uploadSummaries(config.dataRepo, config.deviceSlot, summaries, { dryRun: args.dryRun });
+  if (!args.dryRun) await writeCollectorState(config.stateDir, asOfDate);
+  process.stdout.write(stableJson({ status: upload.status, window, changed: upload.changed.length, ...stats }));
+}
+
+main().catch((error) => {
+  process.stderr.write(`${JSON.stringify({ status: 'error', message: String(error?.message ?? error).slice(0, 200) })}\n`);
+  process.exitCode = 1;
+});

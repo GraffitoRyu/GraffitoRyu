@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isLocalUrl } from '../../scripts/profile-activity/workflow-classify.mjs';
+
+test('classifyCommand recognizes verification commands', () => {
+  const cases = [
+    ['pnpm test', ['verify:test']],
+    ['npm run test:unit -- --watch=false', ['verify:test']],
+    ['npx vitest run src', ['verify:test']],
+    ['node --test tests/profile-activity/*.test.mjs', ['verify:test']],
+    ['npx playwright test e2e', ['verify:test']],
+    ['pnpm typecheck', ['verify:typeLint']],
+    ['npx tsc --noEmit', ['verify:typeLint']],
+    ['yarn lint', ['verify:typeLint']],
+    ['pnpm build', ['verify:build']],
+    ['next build', ['verify:build']],
+    ['curl -s http://localhost:3000/api/health', ['verify:runtime']],
+    ['git diff --check', ['read', 'verify:typeLint']],
+    ["python3 - <<'PY'\nfrom pathlib import Path\nassert Path('x').exists()\nPY", ['verify:test']],
+    ['node -e "const assert=require(\'assert\'); assert.equal(1,1)"', ['verify:test']],
+  ];
+  for (const [command, expected] of cases) assert.deepEqual(classifyCommand(command), expected, command);
+});
+
+test('classifyCommand does not treat paths or words as verification', () => {
+  for (const command of ['cat tests/foo.test.ts', 'ls src/build', 'git log --grep test', 'curl -s https://api.github.com/repos/x/y', 'echo latest', "python3 - <<'PY'\nprint('assertion free')\nPY", 'rg -n assert src', "python3 - <<'PY'\ns=open('t.mjs').read().replace('a','assert.equal(1,1)')\nopen('t.mjs','w').write(s)\nPY"]) {
+    assert.equal(classifyCommand(command).some((kind) => kind.startsWith('verify:')), false, command);
+  }
+});
+
+test('classifyCommand detects reads, edits and PR creation', () => {
+  assert.deepEqual(classifyCommand('rg -n foo src | head -20'), ['read']);
+  assert.deepEqual(classifyCommand('git diff --stat'), ['read']);
+  assert.deepEqual(classifyCommand("sed -i '' 's/a/b/' src/x.ts"), ['edit']);
+  assert.deepEqual(classifyCommand('cat > src/new.ts <<EOF\nx\nEOF'), ['read', 'edit']);
+  assert.deepEqual(classifyCommand('pnpm test > /tmp/out.txt 2>&1'), ['verify:test']);
+  assert.deepEqual(classifyCommand('node x.js >/dev/null'), []);
+  assert.deepEqual(classifyCommand('gh pr create --fill'), ['pr']);
+  assert.deepEqual(classifyCommand('pnpm lint && pnpm test'), ['verify:test', 'verify:typeLint']);
+  assert.deepEqual(classifyCommand(''), []);
+  assert.deepEqual(classifyCommand(undefined), []);
+});
+
+test('classifyClaudeTool maps tools to event kinds', () => {
+  assert.deepEqual(classifyClaudeTool('Read', {}), ['read']);
+  assert.deepEqual(classifyClaudeTool('Edit', {}), ['edit']);
+  assert.deepEqual(classifyClaudeTool('Bash', { command: 'pnpm test' }), ['verify:test']);
+  assert.deepEqual(classifyClaudeTool('ExitPlanMode', {}), ['plan', 'ask']);
+  assert.deepEqual(classifyClaudeTool('Agent', {}), ['delegate']);
+  assert.deepEqual(classifyClaudeTool('AskUserQuestion', {}), ['ask']);
+  assert.deepEqual(classifyClaudeTool('mcp__Claude_Browser__navigate', { url: 'http://localhost:5173/' }), ['localPreview']);
+  assert.deepEqual(classifyClaudeTool('mcp__Claude_Browser__navigate', { url: 'https://example.com/' }), ['browser']);
+  assert.deepEqual(classifyClaudeTool('mcp__Claude_Browser__preview_start', { name: 'web' }), ['localPreview']);
+  assert.deepEqual(classifyClaudeTool('mcp__Claude_Browser__computer', { action: 'screenshot' }), ['browser']);
+  assert.deepEqual(classifyClaudeTool('mcp__Claude_Code_iOS_Simulator__control', { action: 'screenshot' }), ['verify:runtime']);
+  assert.deepEqual(classifyClaudeTool('mcp__some_server__tool', {}), []);
+});
+
+test('classifyCodexFunction maps collaboration tools', () => {
+  assert.deepEqual(classifyCodexFunction('spawn_agent'), ['delegate']);
+  assert.deepEqual(classifyCodexFunction('request_user_input'), ['ask']);
+  assert.deepEqual(classifyCodexFunction('wait'), []);
+});
+
+test('helpers', () => {
+  assert.equal(isLocalUrl('http://app.localhost:3000/x'), true);
+  assert.equal(isLocalUrl('https://localhost.example.com'), false);
+  assert.deepEqual(extractPrRefs('see https://github.com/o/r/pull/12 and https://github.com/o/r/pull/12'), ['o/r#12']);
+  assert.equal(countLines('a\nb\n'), 2);
+  assert.equal(countLines('a\nb'), 2);
+  assert.equal(countLines(''), 0);
+  assert.deepEqual(countDiffLines('--- a\n+++ b\n@@\n-x\n+y\n+z\n'), { added: 2, removed: 1 });
+});

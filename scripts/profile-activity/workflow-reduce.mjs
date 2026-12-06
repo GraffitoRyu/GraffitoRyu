@@ -1,0 +1,176 @@
+// Common workflow turns → per-date, per-source aggregate counts (device daily summary body).
+import { createHmac } from 'node:crypto';
+import { VERIFY_KINDS } from './workflow-classify.mjs';
+
+export function kstDate(timestamp) {
+  const millis = typeof timestamp === 'number' ? (timestamp < 1e12 ? timestamp * 1000 : timestamp) : Date.parse(timestamp);
+  if (!Number.isFinite(millis)) return null;
+  return new Date(millis + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+export function emptyAggregate() {
+  return {
+    sessions: [],
+    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, delegated: 0, verifiedBeforeDone: 0 },
+    verify: Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0])),
+    decide: { asks: 0, interventions: 0 },
+    lines: { added: 0, removed: 0 },
+    usage: { input: 0, cacheRead: 0, output: 0, source: 'local-log' },
+    prs: [],
+  };
+}
+
+// Per-turn workflow facts. Browser actions count as runtime verification only after a local preview in the same turn.
+export function turnFacts(turn) {
+  const verify = Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0]));
+  let firstEdit = -1;
+  let lastEdit = -1;
+  let firstRead = -1;
+  let lastVerify = -1;
+  let localPreview = false;
+  let asks = 0;
+  let interventions = 0;
+  let planned = false;
+  let delegated = false;
+  turn.events.forEach(({ kind }, index) => {
+    if (kind === 'edit') {
+      if (firstEdit < 0) firstEdit = index;
+      lastEdit = index;
+    } else if (kind === 'read') {
+      if (firstRead < 0) firstRead = index;
+    } else if (kind === 'localPreview') {
+      localPreview = true;
+      verify.runtime += 1;
+      lastVerify = index;
+    } else if (kind === 'browser') {
+      if (localPreview) lastVerify = index;
+    } else if (kind.startsWith('verify:')) {
+      verify[kind.slice(7)] += 1;
+      lastVerify = index;
+    } else if (kind === 'plan') planned = true;
+    else if (kind === 'delegate') delegated = true;
+    else if (kind === 'ask') asks += 1;
+    else if (kind === 'intervention') interventions += 1;
+  });
+  const change = firstEdit >= 0;
+  return {
+    change,
+    contextFirst: change && firstRead >= 0 && firstRead < firstEdit,
+    verifiedBeforeDone: change && lastVerify > lastEdit,
+    planned,
+    delegated,
+    asks,
+    interventions,
+    verify,
+  };
+}
+
+const toMillis = (value) => (typeof value === 'string' ? Date.parse(value) : Number.NaN);
+
+// Attaches each subagent session's flattened work to the parent turn running when it happened.
+// Asks and interventions are dropped: inside a subagent they are agent-to-agent, not a person's decision.
+// Subagent sessions without a known parent (for example approval reviewers) contribute usage only.
+export function attachSubagents(sessions) {
+  const parents = new Map();
+  for (const session of sessions) {
+    if (!session.subagent && session.sessionId) parents.set(`${session.source}:${session.sessionId}`, session);
+  }
+  let attached = 0;
+  let unattached = 0;
+  for (const session of sessions) {
+    if (!session.subagent || !session.orphan) continue;
+    const parent = parents.get(`${session.source}:${session.subagent.parentId}`);
+    const turns = (parent?.turns ?? []).filter((turn) => Number.isFinite(toMillis(turn.startedAt)));
+    if (turns.length === 0) {
+      unattached += 1;
+      continue;
+    }
+    const owner = (at) => {
+      const time = toMillis(at);
+      let found = null;
+      for (const turn of turns) if (toMillis(turn.startedAt) <= time) found = turn;
+      return found;
+    };
+    const events = session.orphan.events.filter(({ kind }) => kind !== 'ask' && kind !== 'intervention');
+    const first = owner(events[0]?.at ?? session.orphan.startedAt);
+    for (const event of events) {
+      const turn = owner(event.at) ?? first;
+      if (turn) turn.events.push(event);
+    }
+    if (first) {
+      first.lines.added += session.orphan.lines.added;
+      first.lines.removed += session.orphan.lines.removed;
+      first.prs = [...new Set([...first.prs, ...session.orphan.prs])];
+    }
+    for (const turn of turns) {
+      // Stable sort by time; events without a timestamp keep their relative position at the front.
+      turn.events = turn.events.map((event, index) => ({ event, index, time: toMillis(event.at) })).sort((a, b) => {
+        const left = Number.isFinite(a.time) ? a.time : -Infinity;
+        const right = Number.isFinite(b.time) ? b.time : -Infinity;
+        return left - right || a.index - b.index;
+      }).map(({ event }) => event);
+    }
+    attached += 1;
+  }
+  return { attached, unattached };
+}
+
+function hmac(key, value) {
+  return createHmac('sha256', key).update(String(value)).digest('hex').slice(0, 24);
+}
+
+// sessions: adapter results ({ source, sessionId, turns, looseUsage }).
+// Returns { [date]: { [source]: aggregate } } with session ids and PR refs hashed by hmacKey.
+export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
+  if (typeof hmacKey !== 'string' || hmacKey.length < 32) throw new Error('hmacKey required');
+  const out = {};
+  const sessionSets = new Map();
+  const bucket = (date, source) => {
+    if (!date || (from && date < from) || (to && date > to)) return null;
+    out[date] ??= {};
+    out[date][source] ??= emptyAggregate();
+    const id = `${date}:${source}`;
+    if (!sessionSets.has(id)) sessionSets.set(id, { sessions: new Set(), prs: new Set() });
+    return { aggregate: out[date][source], sets: sessionSets.get(id) };
+  };
+
+  for (const session of sessions) {
+    for (const turn of session.turns ?? []) {
+      const target = bucket(kstDate(turn.startedAt), session.source);
+      if (!target) continue;
+      const { aggregate, sets } = target;
+      const facts = turnFacts(turn);
+      if (session.sessionId) sets.sessions.add(hmac(hmacKey, `${session.source}:${session.sessionId}`));
+      aggregate.turns.total += 1;
+      if (facts.change) aggregate.turns.change += 1;
+      if (facts.contextFirst) aggregate.turns.contextFirst += 1;
+      if (facts.planned) aggregate.turns.planned += 1;
+      if (facts.delegated) aggregate.turns.delegated += 1;
+      if (facts.verifiedBeforeDone) aggregate.turns.verifiedBeforeDone += 1;
+      for (const kind of VERIFY_KINDS) aggregate.verify[kind] += facts.verify[kind];
+      aggregate.decide.asks += facts.asks;
+      aggregate.decide.interventions += facts.interventions;
+      aggregate.lines.added += turn.lines.added;
+      aggregate.lines.removed += turn.lines.removed;
+      aggregate.usage.input += turn.usage.input;
+      aggregate.usage.cacheRead += turn.usage.cacheRead;
+      aggregate.usage.output += turn.usage.output;
+      for (const ref of turn.prs) sets.prs.add(ref);
+    }
+    for (const usage of session.looseUsage ?? []) {
+      const target = bucket(kstDate(usage.at), session.source);
+      if (!target) continue;
+      target.aggregate.usage.input += usage.input;
+      target.aggregate.usage.cacheRead += usage.cacheRead;
+      target.aggregate.usage.output += usage.output;
+    }
+  }
+
+  for (const [id, sets] of sessionSets) {
+    const [date, source] = id.split(':');
+    out[date][source].sessions = [...sets.sessions].sort();
+    // PR refs stay readable here: this body is stored only in the private data repository (design §5).
+    out[date][source].prs = [...sets.prs].sort();
+  }
+  return out;
+}
