@@ -99,8 +99,18 @@ async function main() {
   await loadRuntime();
   const args = argumentsFor(process.argv.slice(2));
   const config = await readConfig(args.configFile);
-  const asOfDate = args.asOfDate ?? latestCompleteKstDate();
-  const activity = await readAccountTokenUsage({ codexBinary: config.codexBinary, window: { from: addDays(asOfDate, -29), to: asOfDate } });
+  // The account usage API can lag by a day. Without an explicit --as-of, fall back once to the day before
+  // so the daily run still publishes a complete 30-day window.
+  const read = (date) => readAccountTokenUsage({ codexBinary: config.codexBinary, window: { from: addDays(date, -29), to: date } });
+  let asOfDate = args.asOfDate ?? latestCompleteKstDate();
+  let activity;
+  try {
+    activity = await read(asOfDate);
+  } catch (error) {
+    if (args.asOfDate || !/30 entries/.test(error?.message ?? '')) throw error;
+    asOfDate = addDays(asOfDate, -1);
+    activity = await read(asOfDate);
+  }
   const generated = {
     'metrics/codex-activity.json': stableJson(activity),
     'assets/codex-activity.svg': renderActivitySvg(activity),
