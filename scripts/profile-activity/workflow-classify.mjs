@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -31,9 +31,9 @@ const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
 
 const VERIFY_RULES = [
   ['test', new RegExp(String.raw`\b(?:vitest|jest|pytest|playwright\s+test|node\s+--test|go\s+test|cargo\s+test|swift\s+test|xcodebuild\b[^\n]*\btest)\b|\b${PM}test(?::[\w-]+)?\b`)],
-  ['typeLint', new RegExp(String.raw`\b(?:tsc|eslint|biome|ruff|mypy|stylelint|prettier\s+--check|git\s+diff\s+(?:--cached\s+)?--check)\b|\b${PM}(?:lint|typecheck|type-check|check-types)(?::[\w-]+)?\b`)],
+  ['typeLint', new RegExp(String.raw`\b(?:tsc|eslint|biome|ruff|mypy|stylelint|git\s+diff\s+(?:--cached\s+)?--check)\b|\bprettier\S*\s+(?:[^\n|;&]*\s)?--(?:check|list-different)\b|\b${PM}(?:lint|typecheck|type-check|check-types|check|format:check|gate|verify|validate)(?::[\w-]+)?\b`)],
   ['build', new RegExp(String.raw`\b(?:next\s+build|vite\s+build|turbo\s+(?:run\s+)?build|cargo\s+build|go\s+build|xcodebuild)\b|\b${PM}build(?::[\w-]+)?\b`)],
-  ['runtime', /\bcurl\b[^\n|;&]*\b(?:localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)\b/],
+  ['runtime', /\bcurl\b[^\n|;&]*\b(?:localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)\b|\bplaywright\s+(?:screenshot|pdf|open|codegen)\b|\bxcrun\s+simctl\b/],
 ];
 
 const READ_SEGMENT = /^(?:cat|head|tail|less|rg|grep|egrep|find|fd|ls|tree|wc|jq|sed\s+-n|awk|git\s+(?:log|diff|show|status|blame|grep|ls-files))\b/;
@@ -47,8 +47,10 @@ function segments(command) {
     .filter(Boolean);
 }
 
+const SCRIPT_WRITE = /\b(?:python3?|node)\b[^\n]*(?:<<|\s-[ce]\s)[\s\S]*(?:\.write_text\(|\.write_bytes\(|open\([^)\n]*,\s*['"][wa]|writeFileSync\(|writeFile\(|appendFileSync\()/;
 function writesFile(command) {
   if (EDIT_COMMAND.test(command)) return true;
+  if (SCRIPT_WRITE.test(command)) return true;
   for (const match of command.matchAll(/(?<![0-9&<>])>>?\s*("?)([^\s"'|;&]+)\1/g)) {
     if (!SAFE_REDIRECT_TARGET.test(match[2])) return true;
   }
@@ -88,7 +90,7 @@ const CLAUDE_TOOL_KINDS = new Map([
   ['Edit', ['edit']], ['MultiEdit', ['edit']], ['Write', ['edit']], ['NotebookEdit', ['edit']],
   ['TodoWrite', ['plan']], ['mcp__ccd_turn__update_plan', ['plan']],
   ['ExitPlanMode', ['plan', 'ask']],
-  ['Agent', ['delegate']], ['Task', ['delegate']],
+  ['Agent', ['delegate']], ['Task', ['delegate']], ['SendMessage', ['delegate']],
   ['AskUserQuestion', ['ask']],
 ]);
 
@@ -107,6 +109,8 @@ export function classifyClaudeTool(name, input = {}) {
 
 const CODEX_FUNCTION_KINDS = new Map([
   ['spawn_agent', ['delegate']],
+  ['followup_task', ['delegate']],
+  ['update_goal', ['plan']],
   ['update_plan', ['plan']],
   ['create_goal', ['plan']],
   ['update_running_summary', ['plan']],

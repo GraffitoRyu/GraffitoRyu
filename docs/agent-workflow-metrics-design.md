@@ -150,16 +150,16 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 
 | 분류 | 규칙 (요약) |
 |---|---|
-| 읽기·검색 | `Read`, `Grep`, `Glob`, `cat`·`sed -n`·`rg`·`grep`·`find`·`ls`·`git log/diff/show/status` |
-| 파일 변경 | `Edit`, `Write`, `NotebookEdit`, `apply_patch`, 셸 리다이렉션으로 파일 쓰기, `sed -i` |
+| 읽기·검색 | `Read`, `Grep`, `Glob`, `cat`·`sed -n`·`rg`·`grep`·`find`·`ls`·`git log/diff/show/status`, 웹 검색(Claude `WebSearch`·`WebFetch`, Codex `web.search`, v5) |
+| 파일 변경 | `Edit`, `Write`, `NotebookEdit`, `apply_patch`, 셸 리다이렉션으로 파일 쓰기, `sed -i`, python·node 스크립트의 파일 쓰기(`write_text`, `open(..., 'w')`, `writeFileSync` 등, v5) |
 | 검증: 테스트 | 패키지 매니저 `test` 스크립트, `vitest`, `jest`, `pytest`, `playwright test`, `node --test`, `go test`, `cargo test`, **인라인 단언 스크립트**(python/node heredoc·`-c`·`-e` 안의 `assert`, 파일을 쓰는 스크립트는 제외) |
-| 검증: 타입·린트 | `tsc`, `typecheck`, `eslint`, `lint`, `biome`, `ruff`, `mypy`, `prettier --check`, `git diff --check` |
+| 검증: 타입·린트 | `tsc`, `typecheck`, `eslint`, `lint`, `biome`, `ruff`, `mypy`, `prettier --check`(경로 실행 포함), `git diff --check`, 저장소 점검 스크립트(`check`, `check:*`, `format:check`, `gate`, `verify`, `validate`, v5) |
 | 검증: 빌드 | `build` 스크립트, `next build`, `vite build`, `xcodebuild` |
-| 검증: 런타임 | 브라우저 도구(`Claude_Browser`, `claude-in-chrome`, Codex 브라우저), iOS 시뮬레이터, `curl`로 로컬 서버 확인 |
+| 검증: 런타임 | 브라우저 도구(`Claude_Browser`, `claude-in-chrome`, Codex 브라우저 자동화 `cua_repl`, v5), iOS 시뮬레이터(`xcrun simctl` 포함), `playwright screenshot` 등, `curl`로 로컬 서버 확인. 브라우저는 로컬 주소를 연 턴에서만 센다. |
 | 계획 (v2부터) | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`), Codex 앱 진행 체크리스트(`update_running_summary`)·목표(`create_goal`, `thread_goal_updated`), 프롬프트의 계획 요청(계획·플랜·plan), 번호 3단계 이상에 계획·단계·순서 표현이 있는 답변, plan·spec·design 이름이거나 plans·specs 폴더의 문서 작성. 글 내용은 로컬에서 참·거짓으로만 판정하고 밖으로 내보내지 않는다. |
 | 검증: 리뷰 (v3) | 리뷰 에이전트 위임(Claude Code `subagent_type`, Codex `task_name`에 review·reviewer·verif·qa·audit·검토·검증), 리뷰·검증 스킬 실행(같은 이름 규칙, 한 턴에 같은 스킬은 1회) |
 | 스킬 기반 (v3) | 세션에서 작업 스킬을 처음 불러온 턴부터 그 세션의 이후 모든 턴. 불러오기는 `Skill` 도구, 슬래시 명령(내장 명령 제외), `SKILL.md` 읽기(도구·셸 명령)로 판정한다. 답변 말투만 바꾸는 스킬(caveman, ultracave)은 제외한다. 스킬 이름은 수집기 밖으로 내보내지 않고 개수만 센다. 분모는 전체 턴이다. |
-| 위임 | `Agent`, Codex `spawn_agent` |
+| 위임 | `Agent`, Claude Code `SendMessage`(다른 세션·에이전트에 작업 전달, v5), Codex `spawn_agent`, `followup_task`, 다른 스레드에 작업 전달(`create_thread`, `send_message_to_thread`, v5) |
 | 판단 지점 | Claude Code `AskUserQuestion`, 계획 승인. Codex(v4) `request_user_input`, Desktop `request_user_input_async`: `call_id`당 1회, 질문이 실제로 전달된 경우(`AgentMessage`의 `delivery: async`와 `questions`, 또는 `accepted: true` 결과)만 센다. |
 | 개입 | 사용자 중단 기록, 권한 거부, Codex `turn_aborted` |
 
@@ -169,6 +169,8 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 
 - **서브에이전트 귀속:** 서브에이전트 세션(Codex `source.subagent.thread_spawn.parent_thread_id`, Claude Code sidechain 전용 transcript)의 작업은 시각 기준으로 부모 세션의 해당 턴에 합친다. 서브에이전트 안의 질문·중단은 에이전트 간 상호작용이므로 판단 지점·개입에서 제외한다. 부모가 없는 서브에이전트(Codex 승인 검토 guardian 등)는 토큰 사용량만 집계한다.
 - **사람의 개입만 센다:** Claude Code `toolDenialKind`가 `user-rejected`, `interrupted`, `cancelled`인 경우만 개입으로 센다. `automode-blocked`, `permission-rule`처럼 규칙이나 분류기가 막은 경우는 제외한다.
+
+**v5 전수 점검(2026-12-07):** 30일 로그의 모든 기록 종류·도구 이름을 세어 미분류 항목을 대조했다. 남긴 것: 원격 주소 확인(`curl`, 브라우저)은 세지 않는다. Codex 이미지 보기(`ImageView`)는 검증인지 참고 자료 보기인지 구분할 수 없어 세지 않는다. 파일을 쓰면서 `assert`가 있는 스크립트는 패치 스크립트로 보고 테스트가 아니라 변경으로 센다.
 
 ### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
 

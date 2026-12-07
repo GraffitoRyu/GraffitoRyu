@@ -118,3 +118,16 @@ test('Desktop async questions count once per call_id when delivered', () => {
   const [turn] = parseCodexSession(lines).turns;
   assert.equal(turn.events.filter((event) => event.kind === 'ask').length, 2, 'q1 once, q2 by accepted result, q3 never delivered');
 });
+
+test('v5: Codex browser automation, thread hand-offs and web search', () => {
+  const lines = [
+    meta(),
+    started('t1'),
+    line('response_item', { type: 'function_call', namespace: 'mcp__cua_repl', name: 'js', arguments: '{"code":"await tab.goto(\\"http://localhost:5173\\")"}', call_id: 'c1' }),
+    line('response_item', { type: 'function_call', namespace: 'mcp__cua_repl', name: 'js', arguments: '{"code":"await tab.goto(\\"https://example.com\\")"}', call_id: 'c2' }),
+    item('t1', { type: 'McpToolCall', server: 'codex_app', tool: 'send_message_to_thread' }),
+    item('t1', { type: 'Extension', kind: 'web.search' }),
+  ];
+  const [turn] = parseCodexSession(lines).turns;
+  assert.deepEqual(turn.events.map((event) => event.kind), ['localPreview', 'browser', 'delegate', 'read']);
+});

@@ -97,3 +97,15 @@ test('skill names come from SKILL.md paths and slash commands; review names are 
   for (const name of ['review', 'code-review', 'claude-harness-reviewer', 'verification-before-completion', 'qa', '검토']) assert.equal(isReviewName(name), true, name);
   for (const name of ['caveman', 'preview-start', 'requirements-grill', undefined]) assert.equal(isReviewName(name), false, String(name));
 });
+
+test('v5: script writes are edits; repo check scripts, prettier by path and playwright captures are checks', () => {
+  assert.ok(classifyCommand("python3 - <<'PY'\nfrom pathlib import Path\np=Path('src/a.ts'); s=p.read_text(); assert 'x' in s; p.write_text(s.replace('x','y'))\nPY").includes('edit'));
+  assert.ok(!classifyCommand("python3 - <<'PY'\nfrom pathlib import Path\nassert Path('x').exists()\nPY").includes('edit'));
+  assert.deepEqual(classifyCommand('pnpm run check:pre-push'), ['verify:typeLint']);
+  assert.deepEqual(classifyCommand('pnpm format:check'), ['verify:typeLint']);
+  assert.ok(classifyCommand('node node_modules/prettier/bin/prettier.cjs --check src').includes('verify:typeLint'));
+  assert.ok(!classifyCommand('node node_modules/prettier/bin/prettier.cjs --write src').includes('verify:typeLint'));
+  assert.deepEqual(classifyCommand('npx playwright screenshot http://localhost:3000 out.png'), ['verify:runtime']);
+  assert.deepEqual(classifyCodexFunction('followup_task'), ['delegate']);
+  assert.deepEqual(classifyClaudeTool('SendMessage', {}), ['delegate']);
+});

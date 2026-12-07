@@ -147,6 +147,10 @@ export function parseCodexSession(lines) {
         if (isPlanProposal(itemText(item))) turn.events.push({ kind: 'planProposal', at });
       } else if (item.type === 'McpToolCall' && PLAN_APP_TOOLS.has(item.tool)) {
         turn.events.push({ kind: 'plan', at });
+      } else if (item.type === 'McpToolCall' && item.server === 'codex_app' && /^(?:create_thread|send_message_to_thread)$/.test(item.tool)) {
+        turn.events.push({ kind: 'delegate', at });
+      } else if (item.type === 'Extension' && item.kind === 'web.search') {
+        turn.events.push({ kind: 'read', at });
       } else if (item.type === 'SubAgentActivity' && item.kind === 'started') {
         turn.events.push({ kind: 'delegate', at });
       }
@@ -155,6 +159,7 @@ export function parseCodexSession(lines) {
 
     if (entry.type === 'response_item' && payload.type === 'function_call') {
       for (const kind of classifyCodexFunction(payload.name)) turn.events.push({ kind, at });
+      if (payload.namespace === 'mcp__cua_repl' && payload.name === 'js') turn.events.push({ kind: /localhost|127\.0\.0\.1|\[::1\]|\.localhost\b|\.test[/:'"]/.test(String(payload.arguments ?? '')) ? 'localPreview' : 'browser', at });
       if (payload.name === 'request_user_input_async' && payload.call_id) askCalls.add(payload.call_id);
       if (payload.name === 'spawn_agent') {
         let args = {};
@@ -172,7 +177,7 @@ export function parseCodexSession(lines) {
 
     if (entry.type === 'response_item' && payload.type === 'custom_tool_call' && typeof payload.input === 'string') {
       addSkills(turn, payload.input, at);
-      if (/\btools\.(?:create_goal|update_plan)\s*\(/.test(payload.input)) turn.events.push({ kind: 'plan', at });
+      if (/\btools\.(?:create_goal|update_goal|update_plan)\s*\(/.test(payload.input)) turn.events.push({ kind: 'plan', at });
       if (/\btools\.request_user_input\s*\(/.test(payload.input)) turn.events.push({ kind: 'ask', at });
     }
   }
