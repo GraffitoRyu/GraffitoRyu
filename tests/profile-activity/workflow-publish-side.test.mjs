@@ -137,8 +137,8 @@ test('buildWorkflowMetrics produces a valid public document from two devices', a
   assert.equal(metrics.coverage, 'complete');
   assert.equal(metrics.summary.turns, 450);
   assert.deepEqual(metrics.summary.verifiedBeforeDone, { rate: 0.8, n: 225 });
-  assert.deepEqual(metrics.summary.decisionPoints, { per10Turns: 1, n: 300, sources: ['claude-code'] });
-  assert.equal(metrics.bySource.codex.decisionPoints, null);
+  assert.deepEqual(metrics.summary.decisionPoints, { per10Turns: 1, n: 450, sources: ['claude-code', 'codex'] });
+  assert.deepEqual(metrics.bySource.codex.decisionPoints, { per10Turns: 1, n: 150 });
   assert.deepEqual(metrics.summary.agentPrs, { merged: 1, closed: 0, open: 0 });
   assert.deepEqual(metrics.summary.mergeRate, { rate: null, n: 1 });
   assert.equal(metrics.summary.medianLeadTimeHours, null, 'lead time needs at least 3 merged PRs');

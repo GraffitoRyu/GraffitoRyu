@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 

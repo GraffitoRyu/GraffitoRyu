@@ -100,3 +100,21 @@ test('a SKILL.md read counts once per turn per skill; review skills and review s
   const kinds = turn.events.map((event) => event.kind).filter((kind) => kind === 'skill' || kind === 'verify:review');
   assert.deepEqual(kinds, ['skill', 'verify:review', 'skill', 'verify:review']);
 });
+
+test('Desktop async questions count once per call_id when delivered', () => {
+  const call = (id) => line('response_item', { type: 'function_call', name: 'request_user_input_async', arguments: '{}', call_id: id });
+  const lines = [
+    meta(),
+    started('t1'),
+    call('q1'),
+    call('q1'),
+    item('t1', { type: 'AgentMessage', id: 'q1', content: [], phase: 'final_answer', delivery: 'async', questions: [{ title: 'x', options: ['a'] }] }),
+    line('response_item', { type: 'function_call_output', call_id: 'q1', output: '{"accepted":true}' }),
+    call('q2'),
+    line('response_item', { type: 'function_call_output', call_id: 'q2', output: '{"accepted":true}' }),
+    call('q3'),
+    item('t1', { type: 'AgentMessage', id: 'm', content: [], delivery: 'async', questions: [] }),
+  ];
+  const [turn] = parseCodexSession(lines).turns;
+  assert.equal(turn.events.filter((event) => event.kind === 'ask').length, 2, 'q1 once, q2 by accepted result, q3 never delivered');
+});

@@ -160,7 +160,7 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 | 검증: 리뷰 (v3) | 리뷰 에이전트 위임(Claude Code `subagent_type`, Codex `task_name`에 review·reviewer·verif·qa·audit·검토·검증), 리뷰·검증 스킬 실행(같은 이름 규칙, 한 턴에 같은 스킬은 1회) |
 | 스킬 기반 (v3) | 세션에서 작업 스킬을 처음 불러온 턴부터 그 세션의 이후 모든 턴. 불러오기는 `Skill` 도구, 슬래시 명령(내장 명령 제외), `SKILL.md` 읽기(도구·셸 명령)로 판정한다. 답변 말투만 바꾸는 스킬(caveman, ultracave)은 제외한다. 스킬 이름은 수집기 밖으로 내보내지 않고 개수만 센다. 분모는 전체 턴이다. |
 | 위임 | `Agent`, Codex `spawn_agent` |
-| 판단 지점 | `AskUserQuestion`, 계획 승인, 사용자가 답한 권한 요청 |
+| 판단 지점 | Claude Code `AskUserQuestion`, 계획 승인. Codex(v4) `request_user_input`, Desktop `request_user_input_async`: `call_id`당 1회, 질문이 실제로 전달된 경우(`AgentMessage`의 `delivery: async`와 `questions`, 또는 `accepted: true` 결과)만 센다. |
 | 개입 | 사용자 중단 기록, 권한 거부, Codex `turn_aborted` |
 
 규칙은 코드의 단일 표(`workflow-classify.mjs`)로 관리하고, 표가 바뀌면 공개 JSON의 `rulesVersion`을 올린다. 규칙 변경 전후의 값은 같은 기준으로 비교하지 않는다.
@@ -172,7 +172,7 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 
 ### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
 
-- **Codex 판단 지점:** Codex는 사람에게 묻는 일을 도구 호출 없이 일반 응답으로 하는 경우가 많아 `asks`가 0으로 나온다. Codex 판단 지점은 v1에서 "측정 불가"로 표시하고, 도구별 범례를 쓸 경우 해당 칸을 비운다.
+- **Codex 판단 지점:** v3까지는 `request_user_input`만 찾아 0건이 나와 "측정 불가"로 표시했다. Codex Desktop은 `request_user_input_async`로 질문하므로 v4(2026-12-07)부터 센다. 일반 답변 글로 묻는 질문은 세지 않는다.
 - **Codex PR 연결:** 최근 30일 Codex 세션에서 `gh pr create` 결과로 연결된 PR이 0건이었다. 다른 경로(GitHub 앱·MCP 등)로 PR을 만든 경우를 찾는 규칙은 결과 지표 구현 단계에서 보강한다.
 - **런타임 검증:** 브라우저 도구는 같은 턴에 로컬 미리보기가 있을 때만 검증으로 센다. 원격 스테이징 확인은 v1에서 세지 않는다.
 - **변경 줄 수:** Codex는 `FileChange`(apply_patch) 기록만 줄 수를 알 수 있다. 셸로 파일을 고친 턴은 변경 턴으로는 세지만 줄 수는 0으로 남는다. 줄 수는 보조 지표로만 쓴다.

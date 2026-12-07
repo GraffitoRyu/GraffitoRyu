@@ -6,8 +6,8 @@ import { SOURCES } from './workflow-contract.mjs';
 
 export const MIN_SAMPLE = 20;
 const DAYS = 30;
-// Sources whose logs record when the agent asks a person (design §7.1: Codex asks are not observable).
-export const DECISION_SOURCES = ['claude-code'];
+// Sources whose logs record when the agent asks a person. Codex joined in rules v4 (request_user_input_async).
+export const DECISION_SOURCES = ['claude-code', 'codex'];
 
 const round = (value, digits = 3) => (value === null ? null : Number(value.toFixed(digits)));
 

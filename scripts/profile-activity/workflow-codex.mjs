@@ -44,6 +44,15 @@ export function parseCodexSession(lines) {
   let sessionId = null;
   let subagent = null;
   let current = null;
+  // Codex Desktop asks through request_user_input_async: one question per call_id, counted once it was
+  // delivered (an async AgentMessage with questions, or an accepted tool result). Decision 2026-12-07.
+  const askCalls = new Set();
+  const askedCalls = new Set();
+  const addAsk = (turn, callId, at) => {
+    if (!callId || askedCalls.has(callId)) return;
+    askedCalls.add(callId);
+    turn.events.push({ kind: 'ask', at });
+  };
   // Codex may log one SKILL.md read twice (tool call and command item); a skill counts once per turn.
   const turnSkills = new WeakMap();
   const addSkills = (turn, text, at) => {
@@ -134,6 +143,7 @@ export function parseCodexSession(lines) {
       } else if (item.type === 'UserMessage') {
         if (isPlanRequest(itemText(item))) turn.events.push({ kind: 'plan', at });
       } else if (item.type === 'AgentMessage') {
+        if (item.delivery === 'async' && Array.isArray(item.questions) && item.questions.length > 0) addAsk(turn, item.id, at);
         if (isPlanProposal(itemText(item))) turn.events.push({ kind: 'planProposal', at });
       } else if (item.type === 'McpToolCall' && PLAN_APP_TOOLS.has(item.tool)) {
         turn.events.push({ kind: 'plan', at });
@@ -145,11 +155,18 @@ export function parseCodexSession(lines) {
 
     if (entry.type === 'response_item' && payload.type === 'function_call') {
       for (const kind of classifyCodexFunction(payload.name)) turn.events.push({ kind, at });
+      if (payload.name === 'request_user_input_async' && payload.call_id) askCalls.add(payload.call_id);
       if (payload.name === 'spawn_agent') {
         let args = {};
         try { args = JSON.parse(payload.arguments ?? '{}'); } catch { args = {}; }
         if (isReviewName(args?.task_name) || isReviewName(args?.agent_type)) turn.events.push({ kind: 'verify:review', at });
       }
+      continue;
+    }
+
+    if (entry.type === 'response_item' && payload.type === 'function_call_output' && askCalls.has(payload.call_id)) {
+      const output = typeof payload.output === 'string' ? payload.output : JSON.stringify(payload.output ?? null);
+      if (/"accepted"\s*:\s*true/.test(output)) addAsk(turn, payload.call_id, at);
       continue;
     }
 

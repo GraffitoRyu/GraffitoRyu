@@ -23,7 +23,7 @@ const COPY = {
     dailyHeading: '**Change turns per day**',
     dailyCaption: '<sub>Last 30 days. Each bar stacks Codex (bottom) and Claude Code (top). Share above: all turns per platform.</sub>',
     dailyAlt: 'Change turns per day for 30 days, stacked by platform',
-    notes: (m, tokens) => `<sub>Rates appear at n ≥ 20 · Codex records questions as plain replies, so asks are n/a · Tokens ${tokens}${m.summary.tokensPerMergedPr === null ? '' : ` · ${compact(m.summary.tokensPerMergedPr)} per merged PR`} · rules v${m.rulesVersion} · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>`,
+    notes: (m, tokens) => `<sub>Rates appear at n ≥ 20 · Tokens ${tokens}${m.summary.tokensPerMergedPr === null ? '' : ` · ${compact(m.summary.tokensPerMergedPr)} per merged PR`} · rules v${m.rulesVersion} · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>`,
     tokenSource: { 'local-log': 'local logs', 'account-api': 'account API' },
   },
   ko: {
@@ -33,7 +33,7 @@ const COPY = {
     dailyHeading: '**일별 변경 턴**',
     dailyCaption: '<sub>최근 30일. 막대는 Codex(아래)와 Claude Code(위)를 쌓은 것. 위 비중: 플랫폼별 전체 턴.</sub>',
     dailyAlt: '30일 일별 변경 턴, 플랫폼별로 쌓음',
-    notes: (m, tokens) => `<sub>비율은 n ≥ 20일 때 표시 · Codex는 질문을 일반 응답으로 하므로 질문 수는 측정 불가 · 토큰 ${tokens}${m.summary.tokensPerMergedPr === null ? '' : ` · 병합 PR당 ${compact(m.summary.tokensPerMergedPr)}`} · 판정 규칙 v${m.rulesVersion} · [측정 방법](./docs/agent-workflow-metrics-design.md)</sub>`,
+    notes: (m, tokens) => `<sub>비율은 n ≥ 20일 때 표시 · 토큰 ${tokens}${m.summary.tokensPerMergedPr === null ? '' : ` · 병합 PR당 ${compact(m.summary.tokensPerMergedPr)}`} · 판정 규칙 v${m.rulesVersion} · [측정 방법](./docs/agent-workflow-metrics-design.md)</sub>`,
     tokenSource: { 'local-log': '로컬 로그', 'account-api': '계정 API' },
   },
 };
