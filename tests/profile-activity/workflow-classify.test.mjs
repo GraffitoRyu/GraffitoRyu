@@ -129,3 +129,15 @@ test('v6: shell comparisons and record writes are not edits; scratch folders are
   assert.ok(classifyCommand('cd ~/proj && sed -i "" s/a/b/ src/a.ts').includes('edit'));
   assert.ok(!classifyCommand('cd /tmp/y && sed -i "" s/a/b/ a.ts').includes('edit'));
 });
+
+test('v7: writes through temp-path variables are scratch; Orca browser commands are browser checks', () => {
+  assert.deepEqual(classifyCommand('S=/private/tmp/x; git diff > $S/review.diff'), ['read']);
+  assert.ok(!classifyCommand('F=$(mktemp); cat > $F <<EOF\nx\nEOF').includes('edit'));
+  assert.ok(!classifyCommand('git diff > "$TMPDIR/x.diff"').includes('edit'));
+  assert.ok(classifyCommand('S=src; echo x > $S/a.ts').includes('edit'));
+  assert.deepEqual(classifyCommand('orca goto http://localhost:3000/a'), ['localPreview']);
+  assert.deepEqual(classifyCommand('S=/tmp/q; orca click e3 && orca snapshot > $S/.mark'), ['browser']);
+  assert.deepEqual(classifyCommand('orca computer click --app Chrome'), ['browser']);
+  assert.deepEqual(classifyCommand('orca terminal read --id 1'), []);
+  assert.deepEqual(classifyCommand('orca computer --help'), []);
+});

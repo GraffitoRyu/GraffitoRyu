@@ -22,14 +22,15 @@ export function emptyAggregate() {
 
 // Per-turn workflow facts. Browser actions count as runtime verification only after a local preview in the same turn.
 // carriedPlan: the previous turn of the same session planned or proposed a plan, and this turn carries it out.
-export function turnFacts(turn, { carriedPlan = false } = {}) {
+// previewOpen: a local preview opened earlier in the same session stays open, so later browser checks count (v7).
+export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {}) {
   const verify = Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0]));
   let firstEdit = -1;
   let lastEdit = -1;
   let firstRead = -1;
   let lastVerify = -1;
   let firstVerify = -1;
-  let localPreview = false;
+  let localPreview = previewOpen;
   let asks = 0;
   let interventions = 0;
   let planned = false;
@@ -70,6 +71,7 @@ export function turnFacts(turn, { carriedPlan = false } = {}) {
     verifiesCarried: firstVerify >= 0 && (firstEdit < 0 || firstVerify < firstEdit),
     planned: planned || (change && carriedPlan),
     planSignal: planned,
+    previewSignal: localPreview,
     skillSignal: skill,
     delegated,
     asks,
@@ -149,13 +151,15 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
 
   for (const session of sessions) {
     let carriedPlan = false;
+    let previewOpen = false;
     // A skill loaded in a session guides the rest of that session (decision 2026-12-07).
     let skillLoaded = false;
     const turns = session.turns ?? [];
     const allFacts = [];
     for (const turn of turns) {
-      const facts = turnFacts(turn, { carriedPlan });
+      const facts = turnFacts(turn, { carriedPlan, previewOpen });
       carriedPlan = facts.planSignal;
+      previewOpen = facts.previewSignal;
       allFacts.push(facts);
     }
     // A change is verified before done when the check comes after the last edit in the same turn, or when the

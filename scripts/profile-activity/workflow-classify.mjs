@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 6;
+export const RULES_VERSION = 7;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -26,6 +26,9 @@ export function slashSkillName(text) {
   const match = typeof text === 'string' ? /<command-name>\/?([\w:.-]+)<\/command-name>/.exec(text) : null;
   return match && !BUILTIN_COMMANDS.has(match[1]) && isWorkSkill(match[1]) ? match[1] : null;
 }
+
+const ORCA_BROWSER = /\borca\s+(?:eval|snapshot|click|goto|open|wait|fill|type|press|hover|screenshot|reload|tab\s+(?:open|new|select|switch)|computer\s+(?!--?help|help|capabilities|permissions)[a-z-]+)\b/;
+const LOCAL_ADDRESS = /https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost|[\w.-]+\.test)(?::\d+)?(?:\/|\b)/i;
 
 const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
 
@@ -72,7 +75,8 @@ function scriptWritesWork(command) {
   const records = literals.filter((target) => RECORD_PATH.test(target));
   // Bare file names (no folder) are usually joined onto a record folder, so only paths count as work files.
   const work = literals.filter((target) => target.includes('/') && !RECORD_PATH.test(target) && WORK_FILE.test(target));
-  const recordsSomething = records.length > 0 || /CODEX_HOME|["']automations["']/.test(command);
+  const viaScratch = /open\(\s*f?['"]\$\{?\w+|os\.environ\[['"]TMPDIR|tempfile\./.test(command) || [...scratchVars(command)].some((name) => name !== 'TMPDIR');
+  const recordsSomething = records.length > 0 || viaScratch || /CODEX_HOME|["']automations["']/.test(command);
   const patches = /\.replace\(|re\.sub\(|replaceAll\(/.test(command);
   if (recordsSomething && (work.length === 0 || !patches)) return false;
   return true;
@@ -86,15 +90,27 @@ export function inScratch(command) {
   return match[2] === undefined || match[2] === match[1];
 }
 
+// Shell variables that hold a temporary path (S=/tmp/x, F=$(mktemp), D="$TMPDIR/y"): writes through them are scratch (v7).
+function scratchVars(command) {
+  const names = new Set();
+  for (const match of command.matchAll(/(?:^|[\s;&(])(\w+)=["']?(?:(?:\/private)?\/tmp\/|\$\{?TMPDIR\b|\$\(\s*mktemp\b)/g)) names.add(match[1]);
+  names.add('TMPDIR');
+  return names;
+}
+function scratchTarget(target, vars) {
+  const match = /^\$\{?(\w+)/.exec(target);
+  return Boolean(match && vars.has(match[1]));
+}
+
 function writesFile(command) {
   if (inScratch(command)) return false;
   if (EDIT_COMMAND.test(command)) return true;
   if (scriptWritesWork(command)) return true;
   const shell = shellLayer(command);
-  for (const match of shell.matchAll(/(?:^|[\s;&|(])\d?>>?(?![=&>])\s*([^\s|;&<>()'"]+)/g)) {
-    if (!SAFE_REDIRECT_TARGET.test(match[1]) && !RECORD_PATH.test(match[1])) return true;
-  }
-  for (const match of shell.matchAll(/\btee\s+(?:-a\s+)?([^\s|;&]+)/g)) if (!SAFE_REDIRECT_TARGET.test(match[1]) && !RECORD_PATH.test(match[1])) return true;
+  const vars = scratchVars(command);
+  const counts = (target) => !SAFE_REDIRECT_TARGET.test(target) && !RECORD_PATH.test(target) && !scratchTarget(target, vars);
+  for (const match of shell.matchAll(/(?:^|[\s;&|(])\d?>>?(?![=&>])\s*"?([^\s|;&<>()'"]+)/g)) if (counts(match[1])) return true;
+  for (const match of shell.matchAll(/\btee\s+(?:-a\s+)?"?([^\s|;&"]+)/g)) if (counts(match[1])) return true;
   return false;
 }
 
@@ -115,6 +131,8 @@ export function classifyCommand(command) {
   for (const [kind, rule] of VERIFY_RULES) {
     if (rule.test(command) || (kind === 'test' && isInlineAssertion(command))) kinds.push(`verify:${kind}`);
   }
+  // Orca's embedded browser and its desktop control are browser checks; a local address makes it a local preview (v7).
+  if (ORCA_BROWSER.test(command)) kinds.push(LOCAL_ADDRESS.test(command) ? 'localPreview' : 'browser');
   if (/\bgh\s+pr\s+create\b/.test(command)) kinds.push('pr');
   return kinds;
 }

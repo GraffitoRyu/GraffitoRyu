@@ -112,3 +112,8 @@ test('api-request-route records are known', () => {
   const result = parseClaudeSession([user('hi'), JSON.stringify({ type: 'api-request-route', provider: 'x', credential: 'y', sessionId: S })]);
   assert.equal(result.parse.unknownRecords, 0);
 });
+
+test('v7: a general agent described as a review counts as a review check', () => {
+  const [turn] = parseClaudeSession([user('go'), toolUse('a1', 'Agent', { subagent_type: 'general-purpose', description: '리뷰: diff 검토', prompt: 'x' }), toolUse('a2', 'Agent', { subagent_type: 'general-purpose', description: 'Search files', prompt: 'x' })]).turns;
+  assert.deepEqual(turn.events.map((event) => event.kind), ['verify:review', 'delegate', 'delegate']);
+});

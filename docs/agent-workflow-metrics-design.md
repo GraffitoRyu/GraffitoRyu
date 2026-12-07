@@ -179,6 +179,12 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 - 검증이 다음 턴에 이어지는 경우를 놓쳤다. 같은 세션의 다음 턴이 다시 고치기 전에 검증으로 시작하면 이전 변경 턴도 검증한 것으로 센다.
 - 결과(MacBook 30일): Codex 검증 64% → 96%, Claude Code 45% → 90%. 변경 턴은 Codex 636 → 429, Claude Code 96 → 52로 줄었다(기록·임시 작업 제외).
 
+**v7(2026-12-07):** Mac mini Claude Code 미검증 14턴을 분류한 결과 11턴이 오판이었다.
+- 명령 안에서 임시 경로를 담은 변수(`S=/tmp/…`, `F=$(mktemp)`, `$TMPDIR`)로 쓴 파일은 변경이 아니다.
+- Orca 내장 브라우저(`orca eval`·`snapshot`·`click`·`goto` 등)와 `orca computer` 조작은 브라우저 확인이다. 로컬 주소가 있으면 로컬 미리보기로 센다.
+- 같은 세션에서 앞서 로컬 미리보기를 열었다면 이후 턴의 브라우저 확인도 런타임 검증으로 센다.
+- 설명(description)이 리뷰·검토인 일반 서브에이전트도 리뷰 검증으로 센다.
+
 ### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
 
 - **Codex 판단 지점:** v3까지는 `request_user_input`만 찾아 0건이 나와 "측정 불가"로 표시했다. Codex Desktop은 `request_user_input_async`로 질문하므로 v4(2026-12-07)부터 센다. 일반 답변 글로 묻는 질문은 세지 않는다.

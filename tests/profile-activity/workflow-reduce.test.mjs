@@ -104,3 +104,11 @@ test('v6: a check opening the next turn of the same session closes the previous 
   assert.equal(turnFacts(turn(['verify:test'])).verifiesCarried, true);
   assert.equal(turnFacts(turn(['edit', 'verify:test'])).verifiesCarried, false);
 });
+
+test('v7: a local preview opened earlier in the session keeps later browser checks counting', () => {
+  const key = 'k'.repeat(32);
+  const turns = [turn(['localPreview'], { startedAt: '2026-12-05T01:00:00Z' }), turn(['edit', 'browser'], { startedAt: '2026-12-05T02:00:00Z' })];
+  const out = reduceSessions([{ source: 'claude-code', sessionId: 's', turns, looseUsage: [] }], { hmacKey: key })['2026-12-05']['claude-code'].turns;
+  assert.equal(out.verifiedBeforeDone, 1);
+  assert.equal(turnFacts(turn(['edit', 'browser'])).verifiedBeforeDone, false);
+});

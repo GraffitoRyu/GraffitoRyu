@@ -132,7 +132,7 @@ export function parseClaudeSession(lines) {
       if (/^(?:Write|Edit|MultiEdit)$/.test(block.name) && isPlanFile(input.file_path)) target.events.push({ kind: 'plan', at });
       if (block.name === 'Skill' && isWorkSkill(input.skill)) addSkill(target, input.skill, at);
       for (const name of skillNamesIn(block.name === 'Bash' ? input.command : block.name === 'Read' ? input.file_path : '')) addSkill(target, name, at);
-      if (/^(?:Agent|Task)$/.test(block.name) && isReviewName(input.subagent_type)) target.events.push({ kind: 'verify:review', at });
+      if (/^(?:Agent|Task)$/.test(block.name) && (isReviewName(input.subagent_type) || isReviewName(input.description))) target.events.push({ kind: 'verify:review', at });
       const kinds = classifyClaudeTool(block.name, input);
       for (const kind of kinds) target.events.push({ kind, at });
       if (kinds.includes('pr')) prCommandIds.add(block.id);
