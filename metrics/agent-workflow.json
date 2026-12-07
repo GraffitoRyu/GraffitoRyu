@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "metricScope": "agent-workflow",
-  "rulesVersion": 4,
+  "rulesVersion": 6,
   "timezone": "Asia/Seoul",
   "window": {
     "from": "2026-11-07",
@@ -10,17 +10,17 @@
   "coverage": "complete",
   "summary": {
     "turns": 3196,
-    "changeTurns": 1123,
+    "changeTurns": 744,
     "verifiedBeforeDone": {
-      "rate": 0.629,
-      "n": 1123
+      "rate": 0.938,
+      "n": 744
     },
     "contextFirst": {
-      "rate": 0.963,
-      "n": 1123
+      "rate": 0.993,
+      "n": 744
     },
     "planned": {
-      "rate": 0.177,
+      "rate": 0.17,
       "n": 3196
     },
     "skillGuided": {
@@ -28,7 +28,7 @@
       "n": 3196
     },
     "delegated": {
-      "rate": 0.098,
+      "rate": 0.337,
       "n": 3196
     },
     "decisionPoints": {
@@ -57,27 +57,27 @@
     "tokensPerMergedPr": null
   },
   "verifyMix": {
-    "n": 9675,
-    "test": 0.412,
-    "typeLint": 0.471,
+    "n": 12769,
+    "test": 0.384,
+    "typeLint": 0.436,
     "build": 0.001,
-    "runtime": 0.007,
-    "review": 0.109
+    "runtime": 0.097,
+    "review": 0.082
   },
   "bySource": {
     "claude-code": {
       "turns": 340,
-      "changeTurns": 139,
+      "changeTurns": 82,
       "verifiedBeforeDone": {
-        "rate": 0.417,
-        "n": 139
+        "rate": 0.78,
+        "n": 82
       },
       "contextFirst": {
-        "rate": 0.964,
-        "n": 139
+        "rate": 0.988,
+        "n": 82
       },
       "planned": {
-        "rate": 0.335,
+        "rate": 0.315,
         "n": 340
       },
       "skillGuided": {
@@ -85,7 +85,7 @@
         "n": 340
       },
       "delegated": {
-        "rate": 0.062,
+        "rate": 0.065,
         "n": 340
       },
       "decisionPoints": {
@@ -101,17 +101,17 @@
     },
     "codex": {
       "turns": 2856,
-      "changeTurns": 984,
+      "changeTurns": 662,
       "verifiedBeforeDone": {
-        "rate": 0.659,
-        "n": 984
+        "rate": 0.958,
+        "n": 662
       },
       "contextFirst": {
-        "rate": 0.962,
-        "n": 984
+        "rate": 0.994,
+        "n": 662
       },
       "planned": {
-        "rate": 0.158,
+        "rate": 0.153,
         "n": 2856
       },
       "skillGuided": {
@@ -119,7 +119,7 @@
         "n": 2856
       },
       "delegated": {
-        "rate": 0.102,
+        "rate": 0.369,
         "n": 2856
       },
       "decisionPoints": {
@@ -138,232 +138,8 @@
     {
       "date": "2026-11-07",
       "turns": 63,
-      "changeTurns": 18,
-      "verifiedBeforeDone": 8,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 18,
-          "verified": 8
-        }
-      }
-    },
-    {
-      "date": "2026-11-08",
-      "turns": 113,
-      "changeTurns": 49,
-      "verifiedBeforeDone": 14,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 49,
-          "verified": 14
-        }
-      }
-    },
-    {
-      "date": "2026-11-09",
-      "turns": 129,
-      "changeTurns": 50,
-      "verifiedBeforeDone": 26,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 50,
-          "verified": 26
-        }
-      }
-    },
-    {
-      "date": "2026-11-10",
-      "turns": 104,
-      "changeTurns": 47,
-      "verifiedBeforeDone": 26,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 47,
-          "verified": 26
-        }
-      }
-    },
-    {
-      "date": "2026-11-11",
-      "turns": 66,
-      "changeTurns": 28,
-      "verifiedBeforeDone": 18,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 28,
-          "verified": 18
-        }
-      }
-    },
-    {
-      "date": "2026-11-12",
-      "turns": 91,
-      "changeTurns": 41,
-      "verifiedBeforeDone": 35,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 41,
-          "verified": 35
-        }
-      }
-    },
-    {
-      "date": "2026-11-13",
-      "turns": 137,
-      "changeTurns": 69,
-      "verifiedBeforeDone": 40,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 69,
-          "verified": 40
-        }
-      }
-    },
-    {
-      "date": "2026-11-14",
-      "turns": 21,
-      "changeTurns": 8,
-      "verifiedBeforeDone": 8,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 8,
-          "verified": 8
-        }
-      }
-    },
-    {
-      "date": "2026-11-15",
-      "turns": 35,
-      "changeTurns": 5,
-      "verifiedBeforeDone": 2,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 5,
-          "verified": 2
-        }
-      }
-    },
-    {
-      "date": "2026-11-16",
-      "turns": 100,
-      "changeTurns": 49,
-      "verifiedBeforeDone": 32,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 49,
-          "verified": 32
-        }
-      }
-    },
-    {
-      "date": "2026-11-17",
-      "turns": 63,
-      "changeTurns": 35,
-      "verifiedBeforeDone": 13,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 35,
-          "verified": 13
-        }
-      }
-    },
-    {
-      "date": "2026-11-18",
-      "turns": 108,
-      "changeTurns": 58,
-      "verifiedBeforeDone": 51,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 58,
-          "verified": 51
-        }
-      }
-    },
-    {
-      "date": "2026-11-19",
-      "turns": 207,
-      "changeTurns": 87,
-      "verifiedBeforeDone": 58,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 87,
-          "verified": 58
-        }
-      }
-    },
-    {
-      "date": "2026-11-20",
-      "turns": 168,
-      "changeTurns": 58,
-      "verifiedBeforeDone": 45,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 58,
-          "verified": 45
-        }
-      }
-    },
-    {
-      "date": "2026-11-21",
-      "turns": 70,
       "changeTurns": 13,
-      "verifiedBeforeDone": 7,
+      "verifiedBeforeDone": 12,
       "bySource": {
         "claude-code": {
           "change": 0,
@@ -371,62 +147,30 @@
         },
         "codex": {
           "change": 13,
-          "verified": 7
+          "verified": 12
         }
       }
     },
     {
-      "date": "2026-11-22",
-      "turns": 307,
-      "changeTurns": 78,
-      "verifiedBeforeDone": 66,
+      "date": "2026-11-08",
+      "turns": 113,
+      "changeTurns": 25,
+      "verifiedBeforeDone": 22,
       "bySource": {
         "claude-code": {
           "change": 0,
           "verified": 0
         },
         "codex": {
-          "change": 78,
-          "verified": 66
+          "change": 25,
+          "verified": 22
         }
       }
     },
     {
-      "date": "2026-11-23",
-      "turns": 124,
-      "changeTurns": 38,
-      "verifiedBeforeDone": 19,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 38,
-          "verified": 19
-        }
-      }
-    },
-    {
-      "date": "2026-11-24",
-      "turns": 142,
-      "changeTurns": 54,
-      "verifiedBeforeDone": 46,
-      "bySource": {
-        "claude-code": {
-          "change": 0,
-          "verified": 0
-        },
-        "codex": {
-          "change": 54,
-          "verified": 46
-        }
-      }
-    },
-    {
-      "date": "2026-11-25",
-      "turns": 135,
-      "changeTurns": 36,
+      "date": "2026-11-09",
+      "turns": 129,
+      "changeTurns": 26,
       "verifiedBeforeDone": 26,
       "bySource": {
         "claude-code": {
@@ -434,47 +178,303 @@
           "verified": 0
         },
         "codex": {
-          "change": 36,
+          "change": 26,
           "verified": 26
         }
       }
     },
     {
-      "date": "2026-11-26",
-      "turns": 196,
-      "changeTurns": 23,
-      "verifiedBeforeDone": 16,
-      "bySource": {
-        "claude-code": {
-          "change": 1,
-          "verified": 0
-        },
-        "codex": {
-          "change": 22,
-          "verified": 16
-        }
-      }
-    },
-    {
-      "date": "2026-11-27",
-      "turns": 125,
-      "changeTurns": 35,
-      "verifiedBeforeDone": 27,
+      "date": "2026-11-10",
+      "turns": 104,
+      "changeTurns": 26,
+      "verifiedBeforeDone": 26,
       "bySource": {
         "claude-code": {
           "change": 0,
           "verified": 0
         },
         "codex": {
-          "change": 35,
-          "verified": 27
+          "change": 26,
+          "verified": 26
+        }
+      }
+    },
+    {
+      "date": "2026-11-11",
+      "turns": 66,
+      "changeTurns": 23,
+      "verifiedBeforeDone": 19,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 23,
+          "verified": 19
+        }
+      }
+    },
+    {
+      "date": "2026-11-12",
+      "turns": 91,
+      "changeTurns": 26,
+      "verifiedBeforeDone": 25,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 26,
+          "verified": 25
+        }
+      }
+    },
+    {
+      "date": "2026-11-13",
+      "turns": 137,
+      "changeTurns": 48,
+      "verifiedBeforeDone": 45,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 48,
+          "verified": 45
+        }
+      }
+    },
+    {
+      "date": "2026-11-14",
+      "turns": 21,
+      "changeTurns": 7,
+      "verifiedBeforeDone": 7,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 7,
+          "verified": 7
+        }
+      }
+    },
+    {
+      "date": "2026-11-15",
+      "turns": 35,
+      "changeTurns": 1,
+      "verifiedBeforeDone": 1,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 1,
+          "verified": 1
+        }
+      }
+    },
+    {
+      "date": "2026-11-16",
+      "turns": 100,
+      "changeTurns": 34,
+      "verifiedBeforeDone": 34,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 34,
+          "verified": 34
+        }
+      }
+    },
+    {
+      "date": "2026-11-17",
+      "turns": 63,
+      "changeTurns": 22,
+      "verifiedBeforeDone": 22,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 22,
+          "verified": 22
+        }
+      }
+    },
+    {
+      "date": "2026-11-18",
+      "turns": 108,
+      "changeTurns": 47,
+      "verifiedBeforeDone": 46,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 47,
+          "verified": 46
+        }
+      }
+    },
+    {
+      "date": "2026-11-19",
+      "turns": 207,
+      "changeTurns": 67,
+      "verifiedBeforeDone": 64,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 67,
+          "verified": 64
+        }
+      }
+    },
+    {
+      "date": "2026-11-20",
+      "turns": 168,
+      "changeTurns": 37,
+      "verifiedBeforeDone": 37,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 37,
+          "verified": 37
+        }
+      }
+    },
+    {
+      "date": "2026-11-21",
+      "turns": 70,
+      "changeTurns": 9,
+      "verifiedBeforeDone": 9,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 9,
+          "verified": 9
+        }
+      }
+    },
+    {
+      "date": "2026-11-22",
+      "turns": 307,
+      "changeTurns": 58,
+      "verifiedBeforeDone": 57,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 58,
+          "verified": 57
+        }
+      }
+    },
+    {
+      "date": "2026-11-23",
+      "turns": 124,
+      "changeTurns": 21,
+      "verifiedBeforeDone": 18,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 21,
+          "verified": 18
+        }
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "turns": 142,
+      "changeTurns": 37,
+      "verifiedBeforeDone": 35,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 37,
+          "verified": 35
+        }
+      }
+    },
+    {
+      "date": "2026-11-25",
+      "turns": 135,
+      "changeTurns": 23,
+      "verifiedBeforeDone": 23,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 23,
+          "verified": 23
+        }
+      }
+    },
+    {
+      "date": "2026-11-26",
+      "turns": 196,
+      "changeTurns": 16,
+      "verifiedBeforeDone": 15,
+      "bySource": {
+        "claude-code": {
+          "change": 1,
+          "verified": 0
+        },
+        "codex": {
+          "change": 15,
+          "verified": 15
+        }
+      }
+    },
+    {
+      "date": "2026-11-27",
+      "turns": 125,
+      "changeTurns": 16,
+      "verifiedBeforeDone": 15,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 16,
+          "verified": 15
         }
       }
     },
     {
       "date": "2026-11-28",
       "turns": 14,
-      "changeTurns": 4,
+      "changeTurns": 1,
       "verifiedBeforeDone": 0,
       "bySource": {
         "claude-code": {
@@ -482,7 +482,7 @@
           "verified": 0
         },
         "codex": {
-          "change": 4,
+          "change": 1,
           "verified": 0
         }
       }
@@ -490,92 +490,12 @@
     {
       "date": "2026-11-29",
       "turns": 24,
-      "changeTurns": 4,
-      "verifiedBeforeDone": 3,
+      "changeTurns": 6,
+      "verifiedBeforeDone": 5,
       "bySource": {
         "claude-code": {
           "change": 0,
           "verified": 0
-        },
-        "codex": {
-          "change": 4,
-          "verified": 3
-        }
-      }
-    },
-    {
-      "date": "2026-11-30",
-      "turns": 95,
-      "changeTurns": 36,
-      "verifiedBeforeDone": 24,
-      "bySource": {
-        "claude-code": {
-          "change": 11,
-          "verified": 5
-        },
-        "codex": {
-          "change": 25,
-          "verified": 19
-        }
-      }
-    },
-    {
-      "date": "2026-12-01",
-      "turns": 35,
-      "changeTurns": 10,
-      "verifiedBeforeDone": 6,
-      "bySource": {
-        "claude-code": {
-          "change": 8,
-          "verified": 5
-        },
-        "codex": {
-          "change": 2,
-          "verified": 1
-        }
-      }
-    },
-    {
-      "date": "2026-12-02",
-      "turns": 77,
-      "changeTurns": 26,
-      "verifiedBeforeDone": 17,
-      "bySource": {
-        "claude-code": {
-          "change": 11,
-          "verified": 8
-        },
-        "codex": {
-          "change": 15,
-          "verified": 9
-        }
-      }
-    },
-    {
-      "date": "2026-12-03",
-      "turns": 152,
-      "changeTurns": 59,
-      "verifiedBeforeDone": 21,
-      "bySource": {
-        "claude-code": {
-          "change": 48,
-          "verified": 18
-        },
-        "codex": {
-          "change": 11,
-          "verified": 3
-        }
-      }
-    },
-    {
-      "date": "2026-12-04",
-      "turns": 134,
-      "changeTurns": 39,
-      "verifiedBeforeDone": 22,
-      "bySource": {
-        "claude-code": {
-          "change": 33,
-          "verified": 17
         },
         "codex": {
           "change": 6,
@@ -584,14 +504,46 @@
       }
     },
     {
-      "date": "2026-12-05",
-      "turns": 44,
-      "changeTurns": 10,
-      "verifiedBeforeDone": 9,
+      "date": "2026-11-30",
+      "turns": 95,
+      "changeTurns": 29,
+      "verifiedBeforeDone": 28,
       "bySource": {
         "claude-code": {
+          "change": 6,
+          "verified": 6
+        },
+        "codex": {
+          "change": 23,
+          "verified": 22
+        }
+      }
+    },
+    {
+      "date": "2026-12-01",
+      "turns": 35,
+      "changeTurns": 3,
+      "verifiedBeforeDone": 3,
+      "bySource": {
+        "claude-code": {
+          "change": 2,
+          "verified": 2
+        },
+        "codex": {
           "change": 1,
           "verified": 1
+        }
+      }
+    },
+    {
+      "date": "2026-12-02",
+      "turns": 77,
+      "changeTurns": 20,
+      "verifiedBeforeDone": 17,
+      "bySource": {
+        "claude-code": {
+          "change": 11,
+          "verified": 9
         },
         "codex": {
           "change": 9,
@@ -600,18 +552,66 @@
       }
     },
     {
-      "date": "2026-12-06",
-      "turns": 117,
-      "changeTurns": 56,
-      "verifiedBeforeDone": 21,
+      "date": "2026-12-03",
+      "turns": 152,
+      "changeTurns": 35,
+      "verifiedBeforeDone": 23,
       "bySource": {
         "claude-code": {
-          "change": 26,
-          "verified": 4
+          "change": 31,
+          "verified": 19
         },
         "codex": {
-          "change": 30,
-          "verified": 17
+          "change": 4,
+          "verified": 4
+        }
+      }
+    },
+    {
+      "date": "2026-12-04",
+      "turns": 134,
+      "changeTurns": 26,
+      "verifiedBeforeDone": 24,
+      "bySource": {
+        "claude-code": {
+          "change": 22,
+          "verified": 20
+        },
+        "codex": {
+          "change": 4,
+          "verified": 4
+        }
+      }
+    },
+    {
+      "date": "2026-12-05",
+      "turns": 44,
+      "changeTurns": 7,
+      "verifiedBeforeDone": 7,
+      "bySource": {
+        "claude-code": {
+          "change": 0,
+          "verified": 0
+        },
+        "codex": {
+          "change": 7,
+          "verified": 7
+        }
+      }
+    },
+    {
+      "date": "2026-12-06",
+      "turns": 117,
+      "changeTurns": 35,
+      "verifiedBeforeDone": 33,
+      "bySource": {
+        "claude-code": {
+          "change": 9,
+          "verified": 8
+        },
+        "codex": {
+          "change": 26,
+          "verified": 25
         }
       }
     }
