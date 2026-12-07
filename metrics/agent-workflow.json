@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "metricScope": "agent-workflow",
-  "rulesVersion": 3,
+  "rulesVersion": 4,
   "timezone": "Asia/Seoul",
   "window": {
     "from": "2026-11-07",
@@ -32,10 +32,11 @@
       "n": 3196
     },
     "decisionPoints": {
-      "per10Turns": 0.79,
-      "n": 340,
+      "per10Turns": 0.81,
+      "n": 3196,
       "sources": [
-        "claude-code"
+        "claude-code",
+        "codex"
       ]
     },
     "interventions": 58,
@@ -121,7 +122,10 @@
         "rate": 0.102,
         "n": 2856
       },
-      "decisionPoints": null,
+      "decisionPoints": {
+        "per10Turns": 0.81,
+        "n": 2856
+      },
       "interventions": 46,
       "usage": {
         "total": 15801090279,

@@ -33,7 +33,7 @@
 <rect class="stage" x="0.5" y="447.5" width="262" height="122" rx="6"/>
 <text x="14" y="473" font-size="14" font-weight="600">Decide</text>
 <text x="14" y="501" font-size="11" opacity=".68">Asks / 10 turns</text>
-<circle class="src-codex" cx="141.5" cy="496" r="3.5"/><text x="150" y="501" font-size="13" font-weight="600">n/a</text>
+<circle class="src-codex" cx="141.5" cy="496" r="3.5"/><text x="150" y="501" font-size="13" font-weight="600">0.81</text>
 <circle class="src-claude-code" cx="199.5" cy="496" r="3.5"/><text x="208" y="501" font-size="13" font-weight="600">0.79</text>
 <text x="14" y="527" font-size="11" opacity=".68">Interventions</text>
 <circle class="src-codex" cx="141.5" cy="522" r="3.5"/><text x="150" y="527" font-size="13" font-weight="600">46</text>

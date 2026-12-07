@@ -13,8 +13,8 @@
 <text x="420" y="76" font-size="10.5" opacity=".58">no PRs in scope yet</text>
 <line class="divider" x1="554" y1="6" x2="554" y2="86" opacity=".55"/>
 <text x="570" y="18" font-size="12" opacity=".68">Human decision points</text>
-<text x="570" y="54" font-size="25" font-weight="650">0.79</text>
-<text x="570" y="76" font-size="10.5" opacity=".58">per 10 turns · Claude Code</text>
+<text x="570" y="54" font-size="25" font-weight="650">0.81</text>
+<text x="570" y="76" font-size="10.5" opacity=".58">questions per 10 turns</text>
 <line class="divider" x1="704" y1="6" x2="704" y2="86" opacity=".55"/>
 <text x="720" y="18" font-size="12" opacity=".68">Human interventions</text>
 <text x="720" y="54" font-size="25" font-weight="650">58</text>
