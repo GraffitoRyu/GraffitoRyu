@@ -15,6 +15,19 @@ async function git(repo, args) {
   return stdout.trim();
 }
 
+// Network steps retry with a pause: a laptop waking at 08:00 may not have a working network yet.
+const NETWORK_RETRY_MS = [30_000, 90_000];
+export async function withRetry(action, delays = NETWORK_RETRY_MS) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await action();
+    } catch (error) {
+      if (attempt >= delays.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+    }
+  }
+}
+
 export function summaryPath(slot, date) {
   return `devices/${slot}/${date}.json`;
 }
@@ -35,13 +48,13 @@ async function exists(file) {
 
 export async function prepareClone({ dir, remote, branch }) {
   if (!(await exists(path.join(dir, '.git')))) {
-    await run('git', ['clone', '--quiet', remote, dir], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    await withRetry(() => run('git', ['clone', '--quiet', remote, dir], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }));
   }
   if ((await git(dir, ['remote', 'get-url', 'origin'])) !== remote) throw new Error('data repository remote mismatch');
   if (await git(dir, ['status', '--porcelain'])) throw new Error('data repository clone is not clean');
-  const remoteHasBranch = Boolean(await git(dir, ['ls-remote', '--heads', 'origin', branch]));
+  const remoteHasBranch = Boolean(await withRetry(() => git(dir, ['ls-remote', '--heads', 'origin', branch])));
   if (remoteHasBranch) {
-    await git(dir, ['fetch', '--quiet', 'origin', branch]);
+    await withRetry(() => git(dir, ['fetch', '--quiet', 'origin', branch]));
     await git(dir, ['checkout', '--quiet', '-B', branch, `origin/${branch}`]);
   } else {
     // Empty repository: start the branch locally; the first push creates it.
@@ -81,14 +94,14 @@ export async function uploadSummaries(dataRepo, slot, summaries, { dryRun = fals
     await git(dataRepo.dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${dataRepo.branch}`]);
   } catch {
     // Another device pushed first. Its paths never overlap ours, so a rebase cannot conflict.
-    await git(dataRepo.dir, ['fetch', '--quiet', 'origin', dataRepo.branch]);
+    await withRetry(() => git(dataRepo.dir, ['fetch', '--quiet', 'origin', dataRepo.branch]));
     try {
       await git(dataRepo.dir, ['rebase', '--quiet', `origin/${dataRepo.branch}`]);
     } catch (error) {
       await git(dataRepo.dir, ['rebase', '--abort']).catch(() => {});
       throw error;
     }
-    await git(dataRepo.dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${dataRepo.branch}`]);
+    await withRetry(() => git(dataRepo.dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${dataRepo.branch}`]));
   }
   return { status: 'uploaded', changed, commit: await git(dataRepo.dir, ['rev-parse', 'HEAD']) };
 }

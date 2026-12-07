@@ -72,8 +72,10 @@ const STATE_FILE = 'collector-state.json';
 export async function readCollectorState(stateDir) {
   try {
     const state = JSON.parse(await readFile(path.join(stateDir, STATE_FILE), 'utf8'));
-    exactKeys(state, ['schemaVersion', 'lastUploadedDate'], 'collector state');
-    return { schemaVersion: 1, lastUploadedDate: parseDate(state.lastUploadedDate) };
+    // After a rules change the whole backfill window is collected again, so no day keeps old-rule numbers.
+    if (state?.rulesVersion !== RULES_VERSION) return null;
+    exactKeys(state, ['schemaVersion', 'lastUploadedDate', 'rulesVersion'], 'collector state');
+    return { schemaVersion: 1, lastUploadedDate: parseDate(state.lastUploadedDate), rulesVersion: RULES_VERSION };
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -81,7 +83,7 @@ export async function readCollectorState(stateDir) {
 }
 
 export async function writeCollectorState(stateDir, lastUploadedDate) {
-  await atomicWrite(path.join(stateDir, STATE_FILE), { schemaVersion: 1, lastUploadedDate: parseDate(lastUploadedDate) }, stateDir);
+  await atomicWrite(path.join(stateDir, STATE_FILE), { schemaVersion: 1, lastUploadedDate: parseDate(lastUploadedDate), rulesVersion: RULES_VERSION }, stateDir);
 }
 
 // First run backfills; later runs recompute the trailing days and anything missed since the last upload.

@@ -1,12 +1,12 @@
 // Claude Code session transcript (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyClaudeTool, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest } from './workflow-classify.mjs';
+import { classifyClaudeTool, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
 
 const KNOWN_TYPES = new Set([
   'user', 'assistant', 'system', 'attachment', 'summary', 'pr-link', 'file-history-snapshot', 'file-history-delta',
   'queue-operation', 'session-owner', 'data-flow-records', 'atis-latch', 'last-prompt', 'api-request-shape',
   'api-request-blob', 'api-request', 'ai-title', 'tools-used', 'cost-state', 'mode', 'relocated', 'custom-title',
-  'agent-name', 'bridge-session', 'derived-from', 'denial-counts',
+  'agent-name', 'bridge-session', 'derived-from', 'denial-counts', 'api-request-route',
 ]);
 
 const INTERRUPT = /^\[Request interrupted by user/;
@@ -47,6 +47,16 @@ export function parseClaudeSession(lines) {
   const orphan = container(null, null);
   let sessionId = null;
   let turn = null;
+  // A review skill loaded twice in one turn is one review; skill names are dropped here.
+  const reviewSkills = new WeakMap();
+  const addSkill = (target, name, at) => {
+    target.events.push({ kind: 'skill', at });
+    if (!isReviewName(name)) return;
+    if (!reviewSkills.has(target)) reviewSkills.set(target, new Set());
+    const seen = reviewSkills.get(target);
+    if (!seen.has(name)) target.events.push({ kind: 'verify:review', at });
+    seen.add(name);
+  };
 
   for (const line of lines) {
     if (!line.trim()) continue;
@@ -69,6 +79,8 @@ export function parseClaudeSession(lines) {
       turn = container(sessionId, at);
       turns.push(turn);
       if (isPlanRequest(textOf(entry.message?.content))) turn.events.push({ kind: 'plan', at });
+      const slash = slashSkillName(textOf(entry.message?.content));
+      if (slash) addSkill(turn, slash, at);
       continue;
     }
 
@@ -118,6 +130,9 @@ export function parseClaudeSession(lines) {
       if (block?.type !== 'tool_use') continue;
       const input = block.input ?? {};
       if (/^(?:Write|Edit|MultiEdit)$/.test(block.name) && isPlanFile(input.file_path)) target.events.push({ kind: 'plan', at });
+      if (block.name === 'Skill' && isWorkSkill(input.skill)) addSkill(target, input.skill, at);
+      for (const name of skillNamesIn(block.name === 'Bash' ? input.command : block.name === 'Read' ? input.file_path : '')) addSkill(target, name, at);
+      if (/^(?:Agent|Task)$/.test(block.name) && isReviewName(input.subagent_type)) target.events.push({ kind: 'verify:review', at });
       const kinds = classifyClaudeTool(block.name, input);
       for (const kind of kinds) target.events.push({ kind, at });
       if (kinds.includes('pr')) prCommandIds.add(block.id);

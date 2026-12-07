@@ -15,7 +15,7 @@ const pct = (value) => (value?.rate === null || value?.rate === undefined ? '—
 const share = (value) => (value === null ? '—' : `${Math.round(value * 100)}%`);
 const per10 = (value, na) => (value === null ? na : value.per10Turns === null ? '—' : String(value.per10Turns));
 
-const STYLE = `<defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>`;
+const STYLE = `<defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>`;
 
 const COPY = {
   en: {
@@ -35,10 +35,10 @@ const COPY = {
     stages: {
       title: 'Plan, execute, verify and decide stages',
       plan: 'Plan', execute: 'Execute', verify: 'Verify', decide: 'Decide',
-      contextFirst: 'Context first', planned: 'Planned', delegated: 'Delegated', changeTurns: 'Change turns',
+      contextFirst: 'Context first', planned: 'Planned', skillGuided: 'Skill-guided', delegated: 'Delegated', changeTurns: 'Change turns',
       asks: 'Asks / 10 turns', interventions: 'Interventions',
       checks: (n) => `${n} checks`,
-      mix: { test: 'Test', typeLint: 'Lint', build: 'Build', runtime: 'Run' },
+      mix: { test: 'Test', typeLint: 'Lint', build: 'Build', runtime: 'Run', review: 'Review' },
     },
     daily: { title: 'Change turns per day' },
   },
@@ -59,10 +59,10 @@ const COPY = {
     stages: {
       title: '계획·실행·검증·판단 단계',
       plan: '계획', execute: '실행', verify: '검증', decide: '판단',
-      contextFirst: '맥락 먼저', planned: '계획 수립', delegated: '위임', changeTurns: '변경 턴',
+      contextFirst: '맥락 먼저', planned: '계획 수립', skillGuided: '스킬 기반', delegated: '위임', changeTurns: '변경 턴',
       asks: '10턴당 질문', interventions: '개입',
       checks: (n) => `검증 ${n}회`,
-      mix: { test: '테스트', typeLint: '린트', build: '빌드', runtime: '실행' },
+      mix: { test: '테스트', typeLint: '린트', build: '빌드', runtime: '실행', review: '리뷰' },
     },
     daily: { title: '일별 변경 턴' },
   },
@@ -117,9 +117,10 @@ function stagesSvg(m, c, mode) {
   }
   const gap = 18.33;
   const cardW = 195;
-  const cardH = mode === 'by-source' ? 135 : 100;
+  const cardH = mode === 'by-source' ? 177 : 128;
   const r1 = top + 52;
   const r2 = mode === 'by-source' ? top + 94 : top + 84;
+  const r3 = mode === 'by-source' ? top + 136 : top + 116;
   const value = (all, codex, claude, x, y) => (mode === 'by-source'
     ? `${dot('codex', x + 3.5, y - 5)}<text x="${x + 12}" y="${y}" font-size="13" font-weight="600">${escapeXml(codex)}</text>${dot('claude-code', x + 87.5, y - 5)}<text x="${x + 96}" y="${y}" font-size="13" font-weight="600">${escapeXml(claude)}</text>`
     : `<text x="${x + 164}" y="${y - 26}" font-size="13" font-weight="600" text-anchor="end">${escapeXml(all)}</text>`);
@@ -130,12 +131,13 @@ function stagesSvg(m, c, mode) {
   const s = m.summary;
   const cards = [
     [t.plan, (x) => row(t.contextFirst, [pct(s.contextFirst), pct(src.codex.contextFirst), pct(src['claude-code'].contextFirst)], x, r1)
-      + row(t.planned, [pct(s.planned), pct(src.codex.planned), pct(src['claude-code'].planned)], x, r2)],
+      + row(t.planned, [pct(s.planned), pct(src.codex.planned), pct(src['claude-code'].planned)], x, r2)
+      + row(t.skillGuided, [pct(s.skillGuided), pct(src.codex.skillGuided), pct(src['claude-code'].skillGuided)], x, r3)],
     [t.execute, (x) => row(t.delegated, [pct(s.delegated), pct(src.codex.delegated), pct(src['claude-code'].delegated)], x, r1)
       + row(t.changeTurns, [String(s.changeTurns), String(src.codex.changeTurns), String(src['claude-code'].changeTurns)], x, r2)],
     [t.verify, (x) => {
       const mix = m.verifyMix;
-      const kinds = ['test', 'typeLint', 'build', 'runtime'];
+      const kinds = ['test', 'typeLint', 'build', 'runtime', 'review'];
       let cursor = x;
       const segments = kinds.map((kind) => {
         const width = (mix[kind] ?? 0) * 164;
@@ -258,7 +260,7 @@ function stageRows(m, c) {
   const asks = (value) => per10(value, c.na);
   const count = (value) => String(value);
   return [
-    [t.plan, [[t.contextFirst, triple('contextFirst', pct)], [t.planned, triple('planned', pct)]]],
+    [t.plan, [[t.contextFirst, triple('contextFirst', pct)], [t.planned, triple('planned', pct)], [t.skillGuided, triple('skillGuided', pct)]]],
     [t.execute, [[t.delegated, triple('delegated', pct)], [t.changeTurns, triple('changeTurns', count)]]],
     [t.verify, null],
     [t.decide, [[t.asks, triple('decisionPoints', asks)], [t.interventions, triple('interventions', count)]]],
@@ -267,7 +269,7 @@ function stageRows(m, c) {
 
 function verifyMix(m, c, x, y, width, clipId) {
   const mix = m.verifyMix;
-  const kinds = ['test', 'typeLint', 'build', 'runtime'];
+  const kinds = ['test', 'typeLint', 'build', 'runtime', 'review'];
   let cursor = x;
   const segments = kinds.map((kind) => {
     const w = (mix[kind] ?? 0) * width;
@@ -322,7 +324,7 @@ function stagesNarrow(m, c, mode) {
     parts.push(`${dot('claude-code', N - 72, 8)}<text x="${N - 63}" y="12" font-size="10.5" opacity=".8">${c.sources['claude-code']}</text>`);
     y = 24;
   }
-  const cardH = 96;
+  const cardH = 122;
   const rows = stageRows(m, c);
   rows.forEach(([title, list], index) => {
     parts.push(`<rect class="stage" x="0.5" y="${y + 0.5}" width="${N - 1}" height="${cardH}" rx="6"/>`);

@@ -17,7 +17,7 @@ export function rate(numerator, n) {
 
 function totals(merged, window, sources) {
   const acc = {
-    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, delegated: 0, verifiedBeforeDone: 0 },
+    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, skillGuided: 0, delegated: 0, verifiedBeforeDone: 0 },
     verify: Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0])),
     decide: { asks: 0, interventions: 0 },
     usage: { input: 0, cacheRead: 0, output: 0 },
@@ -37,6 +37,7 @@ function workflowRates(acc) {
     verifiedBeforeDone: rate(acc.turns.verifiedBeforeDone, acc.turns.change),
     contextFirst: rate(acc.turns.contextFirst, acc.turns.change),
     planned: rate(acc.turns.planned, acc.turns.total),
+    skillGuided: rate(acc.turns.skillGuided, acc.turns.total),
     delegated: rate(acc.turns.delegated, acc.turns.total),
   };
 }
@@ -158,7 +159,7 @@ function parseDecision(value, name, withSources) {
   return out;
 }
 
-const RATE_KEYS = ['verifiedBeforeDone', 'contextFirst', 'planned', 'delegated'];
+const RATE_KEYS = ['verifiedBeforeDone', 'contextFirst', 'planned', 'skillGuided', 'delegated'];
 
 export function parsePublicWorkflow(value) {
   exactKeys(value, ['schemaVersion', 'metricScope', 'rulesVersion', 'timezone', 'window', 'coverage', 'summary', 'verifyMix', 'bySource', 'days'], 'public workflow');

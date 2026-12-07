@@ -40,7 +40,7 @@ test('reduceSessions aggregates per date and source, hashing session ids', () =>
   ];
   const out = reduceSessions(sessions, { hmacKey: KEY });
   const codex = out['2026-12-05'].codex;
-  assert.deepEqual(codex.turns, { total: 2, change: 1, contextFirst: 1, planned: 1, delegated: 1, verifiedBeforeDone: 1 });
+  assert.deepEqual(codex.turns, { total: 2, change: 1, contextFirst: 1, planned: 1, skillGuided: 0, delegated: 1, verifiedBeforeDone: 1 });
   assert.deepEqual(codex.decide, { asks: 1, interventions: 1 });
   assert.deepEqual(codex.usage, { input: 15, cacheRead: 4, output: 2, source: 'local-log' });
   assert.deepEqual(codex.prs, ['o/r#1']);
@@ -82,4 +82,14 @@ test('a plan proposed in one turn carries into the next change turn of the same 
   const day = reduceSessions(sessions, { hmacKey: KEY })['2026-12-05'].codex;
   assert.equal(day.turns.change, 3);
   assert.equal(day.turns.planned, 2, 'proposal turn and the turn that carries it out; not the later turn or the other session');
+});
+
+test('a skill loaded in a session guides that turn and every later turn of the same session only', () => {
+  const sessions = [
+    { source: 'codex', sessionId: 'a', turns: [turn(['read']), turn(['skill', 'edit']), turn(['edit'])], looseUsage: [] },
+    { source: 'codex', sessionId: 'b', turns: [turn(['edit'])], looseUsage: [] },
+  ];
+  const day = reduceSessions(sessions, { hmacKey: KEY })['2026-12-05'].codex;
+  assert.equal(day.turns.total, 4);
+  assert.equal(day.turns.skillGuided, 2);
 });

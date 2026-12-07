@@ -17,8 +17,8 @@ const hash = (n) => n.toString(16).padStart(24, '0');
 function source({ sessions = [hash(1)], total = 10, change = 5, contextFirst = 5, verified = 4, asks = 1, prs = [], usage = { input: 100, cacheRead: 90, output: 10 } } = {}) {
   return {
     sessions,
-    turns: { total, change, contextFirst, planned: 1, delegated: 2, verifiedBeforeDone: verified },
-    verify: { test: 3, typeLint: 2, build: 0, runtime: 1 },
+    turns: { total, change, contextFirst, planned: 1, skillGuided: 1, delegated: 2, verifiedBeforeDone: verified },
+    verify: { test: 3, typeLint: 2, build: 0, runtime: 1, review: 1 },
     decide: { asks, interventions: 1 },
     lines: { added: 10, removed: 2 },
     usage: { ...usage, source: 'local-log' },

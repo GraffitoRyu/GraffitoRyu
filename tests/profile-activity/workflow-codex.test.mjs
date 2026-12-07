@@ -85,3 +85,18 @@ test('Codex plan signals: app checklist, goal, plan request, numbered proposal, 
   assert.deepEqual(kinds, [['plan'], ['plan'], ['planProposal'], ['plan', 'edit'], ['plan'], []]);
   assert.equal(JSON.stringify(turns).includes('계획부터'), false, 'no prompt text leaves the adapter');
 });
+
+test('a SKILL.md read counts once per turn per skill; review skills and review subagents add review checks', () => {
+  const read = "sed -n '1,120p' /Users/x/.codex/skills/.system/review/SKILL.md";
+  const lines = [
+    meta(),
+    started('t1'),
+    line('response_item', { type: 'custom_tool_call', turn_id: 't1', name: 'exec', input: `await tools.exec_command({cmd: "${read}"})` }),
+    item('t1', command(read)),
+    item('t1', command('cat /Users/x/.codex/skills/git-workflow/SKILL.md')),
+    line('response_item', { type: 'function_call', turn_id: 't1', name: 'spawn_agent', arguments: JSON.stringify({ task_name: 'final_review', message: 'x' }) }),
+  ];
+  const [turn] = parseCodexSession(lines).turns;
+  const kinds = turn.events.map((event) => event.kind).filter((kind) => kind === 'skill' || kind === 'verify:review');
+  assert.deepEqual(kinds, ['skill', 'verify:review', 'skill', 'verify:review']);
+});

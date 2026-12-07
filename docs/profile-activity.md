@@ -26,8 +26,8 @@ Private paths above are examples only and must not be committed. The installed c
 
 | Time (KST) | Device | Job |
 |---|---|---|
-| 08:00 | each Mac | Agent workflow collector reads local Codex and Claude Code logs and pushes numbers-only daily summaries to the private data repository |
-| 09:00 | Mac mini | Publisher reads the Codex account usage, merges the device summaries, renders, and publishes |
+| 08:00 | MacBook and Mac mini | Agent workflow collector reads local Codex and Claude Code logs and pushes numbers-only daily summaries to the private data repository |
+| 09:00 | MacBook | Publisher reads the Codex account usage, merges the device summaries, renders, and publishes |
 
 The scheduler invokes the receipt-pinned installed runtime exactly once. The runtime queries the App Server, requires a complete schema-valid 30-day response, and publishes only:
 

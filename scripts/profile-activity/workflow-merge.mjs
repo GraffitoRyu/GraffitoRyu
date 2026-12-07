@@ -2,11 +2,11 @@
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { addDays, parseDate } from './contract.mjs';
-import { VERIFY_KINDS } from './workflow-classify.mjs';
+import { RULES_VERSION, VERIFY_KINDS } from './workflow-classify.mjs';
 import { DEVICE_SLOT, parseDeviceSummary } from './workflow-contract.mjs';
 
 const COUNT_GROUPS = {
-  turns: ['total', 'change', 'contextFirst', 'planned', 'delegated', 'verifiedBeforeDone'],
+  turns: ['total', 'change', 'contextFirst', 'planned', 'skillGuided', 'delegated', 'verifiedBeforeDone'],
   verify: VERIFY_KINDS,
   decide: ['asks', 'interventions'],
   lines: ['added', 'removed'],
@@ -35,7 +35,10 @@ export async function readDeviceSummaries(dataDir, window) {
       const file = path.join(slotDir, name);
       const info = await lstat(file);
       if (info.isSymbolicLink() || !info.isFile()) throw new Error('device summary must be a regular file');
-      const summary = parseDeviceSummary(JSON.parse(await readFile(file, 'utf8')));
+      const raw = JSON.parse(await readFile(file, 'utf8'));
+      // A device that has not re-collected since a rules change is skipped; coverage then shows it as missing.
+      if (raw?.rulesVersion !== RULES_VERSION) continue;
+      const summary = parseDeviceSummary(raw);
       if (summary.deviceSlot !== slot || summary.date !== date) throw new Error('device summary identity mismatch');
       summaries.push(summary);
     }

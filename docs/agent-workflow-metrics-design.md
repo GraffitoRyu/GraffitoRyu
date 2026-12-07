@@ -103,7 +103,7 @@ HMAC 키는 두 기기의 로컬 설정에만 두며 어떤 저장소에도 커�
 ## 6. 구조
 
 ```
-[기기 A: 이 Mac]                         [기기 B: Mac mini]
+[기기 A: MacBook]                        [기기 B: Mac mini]
  Claude Code 로그 ─┐                      Claude Code 로그 ─┐
  Codex 로그 ───────┼→ device collector     Codex 로그 ───────┼→ device collector
                    │   (증분 파싱, 정규화)                   │
@@ -111,7 +111,7 @@ HMAC 키는 두 기기의 로컬 설정에만 두며 어떤 저장소에도 커�
                                   │                                   │
                                   └──────→ profile-activity-data (private) ←──┘
                                                        │
-                                  [Mac mini, 매일 09:30 KST]
+                                  [MacBook, 매일 09:00 KST]
                                    merge → GitHub PR 결과 조회 → 검증 → 렌더
                                                        │
                                   GraffitoRyu/GraffitoRyu (public)
@@ -127,9 +127,14 @@ HMAC 키는 두 기기의 로컬 설정에만 두며 어떤 저장소에도 커�
 - **압축 로그:** Codex는 며칠 지난 세션을 같은 폴더에서 `.jsonl.zst`로 압축한다. 수집기는 Node 내장 zstd로 압축본도 읽고, 같은 세션의 원본 `.jsonl`이 있으면 원본만 센다.
 - **보존 기간:** Claude Code는 기본 설정에서 오래된 대화 기록을 정리한다(`cleanupPeriodDays`). 매일 요약을 비공개 저장소에 남기므로 원본이 지워져도 집계는 유지된다.
 - **어댑터 분리:** `claude-code` 어댑터와 `codex` 어댑터가 각자 로그를 읽어 공통 이벤트(`turn`, `read`, `edit`, `verify`, `plan`, `delegate`, `ask`, `interrupt`, `pr`, `usage`)로 바꾼다. 로그 형식이 바뀌어 알 수 없는 구조가 일정 비율을 넘으면 그 날짜를 업로드하지 않고 실패로 기록한다.
+- **네트워크 재시도:** 깨어난 직후 네트워크가 없을 수 있어 clone·fetch·push는 30초, 90초 뒤 두 번 더 시도한다.
+- **규칙 변경:** 수집 상태에 `rulesVersion`을 기록한다. 규칙 버전이 바뀌면 다음 실행에서 30일 전체를 다시 집계한다. 게시기는 현재 규칙과 다른 버전의 요약을 건너뛰고, 그 기기는 누락으로 처리한다.
 - 비공개 저장소에 push할 때는 기기 전용 경로(`devices/<slot>/`)만 바꾼다. 충돌이 나면 rebase 후 1회 재시도하고, 강제 push는 하지 않는다.
 
-### 6.2 합산·게시기 (Mac mini)
+### 6.2 합산·게시기 (MacBook)
+
+게시 위치는 2026-12-07에 Mac mini에서 MacBook으로 바꿨다. Mac mini는 수집만 한다. 게시기는 한 대만 둔다.
+
 
 1. 비공개 저장소를 가져와 기기별 일일 요약을 검증한다.
 2. 세션 해시로 중복을 제거하고 날짜별로 합산한다.
@@ -151,7 +156,9 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 | 검증: 타입·린트 | `tsc`, `typecheck`, `eslint`, `lint`, `biome`, `ruff`, `mypy`, `prettier --check`, `git diff --check` |
 | 검증: 빌드 | `build` 스크립트, `next build`, `vite build`, `xcodebuild` |
 | 검증: 런타임 | 브라우저 도구(`Claude_Browser`, `claude-in-chrome`, Codex 브라우저), iOS 시뮬레이터, `curl`로 로컬 서버 확인 |
-| 계획 (v2) | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`), Codex 앱 진행 체크리스트(`update_running_summary`)·목표(`create_goal`, `thread_goal_updated`), 프롬프트의 계획 요청(계획·플랜·plan), 번호 3단계 이상에 계획·단계·순서 표현이 있는 답변, plan·spec·design 이름이거나 plans·specs 폴더의 문서 작성. 글 내용은 로컬에서 참·거짓으로만 판정하고 밖으로 내보내지 않는다. |
+| 계획 (v2부터) | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`), Codex 앱 진행 체크리스트(`update_running_summary`)·목표(`create_goal`, `thread_goal_updated`), 프롬프트의 계획 요청(계획·플랜·plan), 번호 3단계 이상에 계획·단계·순서 표현이 있는 답변, plan·spec·design 이름이거나 plans·specs 폴더의 문서 작성. 글 내용은 로컬에서 참·거짓으로만 판정하고 밖으로 내보내지 않는다. |
+| 검증: 리뷰 (v3) | 리뷰 에이전트 위임(Claude Code `subagent_type`, Codex `task_name`에 review·reviewer·verif·qa·audit·검토·검증), 리뷰·검증 스킬 실행(같은 이름 규칙, 한 턴에 같은 스킬은 1회) |
+| 스킬 기반 (v3) | 세션에서 작업 스킬을 처음 불러온 턴부터 그 세션의 이후 모든 턴. 불러오기는 `Skill` 도구, 슬래시 명령(내장 명령 제외), `SKILL.md` 읽기(도구·셸 명령)로 판정한다. 답변 말투만 바꾸는 스킬(caveman, ultracave)은 제외한다. 스킬 이름은 수집기 밖으로 내보내지 않고 개수만 센다. 분모는 전체 턴이다. |
 | 위임 | `Agent`, Codex `spawn_agent` |
 | 판단 지점 | `AskUserQuestion`, 계획 승인, 사용자가 답한 권한 요청 |
 | 개입 | 사용자 중단 기록, 권한 거부, Codex `turn_aborted` |
@@ -190,8 +197,8 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 ```json
 {
   "sessions": ["<hmac>", "..."],
-  "turns": { "total": 0, "change": 0, "contextFirst": 0, "planned": 0, "delegated": 0, "verifiedBeforeDone": 0 },
-  "verify": { "test": 0, "typeLint": 0, "build": 0, "runtime": 0 },
+  "turns": { "total": 0, "change": 0, "contextFirst": 0, "planned": 0, "skillGuided": 0, "delegated": 0, "verifiedBeforeDone": 0 },
+  "verify": { "test": 0, "typeLint": 0, "build": 0, "runtime": 0, "review": 0 },
   "decide": { "asks": 0, "interventions": 0 },
   "lines": { "added": 0, "removed": 0 },
   "usage": { "input": 0, "cacheRead": 0, "output": 0, "source": "local-log" },
@@ -214,6 +221,7 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
     "verifiedBeforeDone": { "rate": 0.0, "n": 0 },
     "contextFirst": { "rate": 0.0, "n": 0 },
     "planned": { "rate": 0.0, "n": 0 },
+    "skillGuided": { "rate": 0.0, "n": 0 },
     "delegated": { "rate": 0.0, "n": 0 },
     "decisionPointsPer10Turns": 0.0,
     "interventions": 0,
@@ -224,7 +232,7 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
     "cacheReuseRate": 0.0,
     "tokensPerMergedPr": 0
   },
-  "verifyMix": { "test": 0.0, "typeLint": 0.0, "build": 0.0, "runtime": 0.0 },
+  "verifyMix": { "test": 0.0, "typeLint": 0.0, "build": 0.0, "runtime": 0.0, "review": 0.0 },
   "days": [{ "date": "2026-11-06", "turns": 0, "changeTurns": 0, "verifiedBeforeDone": 0 }]
 }
 ```

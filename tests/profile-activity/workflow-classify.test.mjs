@@ -85,3 +85,15 @@ test('plan signals outside plan tools: request, numbered proposal, plan document
   assert.equal(isPlanFile('src/plan.ts'), false, 'only documents count');
   assert.deepEqual(classifyCodexFunction('update_running_summary'), ['plan']);
 });
+
+test('skill names come from SKILL.md paths and slash commands; review names are recognised', async () => {
+  const { skillNamesIn, slashSkillName, isReviewName } = await import('../../scripts/profile-activity/workflow-classify.mjs');
+  assert.deepEqual(skillNamesIn("sed -n '1,80p' /Users/x/.codex/skills/.system/review/SKILL.md && cat skills/git-workflow/SKILL.md"), ['review', 'git-workflow']);
+  assert.deepEqual(skillNamesIn('cat README.md'), []);
+  assert.deepEqual(skillNamesIn('cat ~/.codex/skills/caveman/SKILL.md'), [], 'output-style skills are not work routines');
+  assert.equal(slashSkillName('<command-name>/superpowers:verification-before-completion</command-name>'), 'superpowers:verification-before-completion');
+  assert.equal(slashSkillName('<command-name>/compact</command-name>'), null);
+  assert.equal(slashSkillName('plain prompt'), null);
+  for (const name of ['review', 'code-review', 'claude-harness-reviewer', 'verification-before-completion', 'qa', '검토']) assert.equal(isReviewName(name), true, name);
+  for (const name of ['caveman', 'preview-start', 'requirements-grill', undefined]) assert.equal(isReviewName(name), false, String(name));
+});

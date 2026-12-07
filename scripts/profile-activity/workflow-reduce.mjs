@@ -11,7 +11,7 @@ export function kstDate(timestamp) {
 export function emptyAggregate() {
   return {
     sessions: [],
-    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, delegated: 0, verifiedBeforeDone: 0 },
+    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, skillGuided: 0, delegated: 0, verifiedBeforeDone: 0 },
     verify: Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0])),
     decide: { asks: 0, interventions: 0 },
     lines: { added: 0, removed: 0 },
@@ -33,6 +33,7 @@ export function turnFacts(turn, { carriedPlan = false } = {}) {
   let interventions = 0;
   let planned = false;
   let delegated = false;
+  let skill = false;
   turn.events.forEach(({ kind }, index) => {
     if (kind === 'edit') {
       if (firstEdit < 0) firstEdit = index;
@@ -50,6 +51,7 @@ export function turnFacts(turn, { carriedPlan = false } = {}) {
       lastVerify = index;
     } else if (kind === 'plan' || kind === 'planProposal') planned = true;
     else if (kind === 'delegate') delegated = true;
+    else if (kind === 'skill') skill = true;
     else if (kind === 'ask') asks += 1;
     else if (kind === 'intervention') interventions += 1;
   });
@@ -60,6 +62,7 @@ export function turnFacts(turn, { carriedPlan = false } = {}) {
     verifiedBeforeDone: change && lastVerify > lastEdit,
     planned: planned || (change && carriedPlan),
     planSignal: planned,
+    skillSignal: skill,
     delegated,
     asks,
     interventions,
@@ -138,9 +141,12 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
 
   for (const session of sessions) {
     let carriedPlan = false;
+    // A skill loaded in a session guides the rest of that session (decision 2026-12-07).
+    let skillLoaded = false;
     for (const turn of session.turns ?? []) {
       const facts = turnFacts(turn, { carriedPlan });
       carriedPlan = facts.planSignal;
+      skillLoaded = skillLoaded || facts.skillSignal;
       const target = bucket(kstDate(turn.startedAt), session.source);
       if (!target) continue;
       const { aggregate, sets } = target;
@@ -149,6 +155,7 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
       if (facts.change) aggregate.turns.change += 1;
       if (facts.contextFirst) aggregate.turns.contextFirst += 1;
       if (facts.planned) aggregate.turns.planned += 1;
+      if (skillLoaded) aggregate.turns.skillGuided += 1;
       if (facts.delegated) aggregate.turns.delegated += 1;
       if (facts.verifiedBeforeDone) aggregate.turns.verifiedBeforeDone += 1;
       for (const kind of VERIFY_KINDS) aggregate.verify[kind] += facts.verify[kind];

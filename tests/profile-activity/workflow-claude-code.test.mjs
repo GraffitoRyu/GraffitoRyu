@@ -95,3 +95,20 @@ test('Claude plan signals: plan request prompt, numbered proposal text, plan doc
   const kinds = parseClaudeSession(lines).turns.map((t) => t.events.map((e) => e.kind));
   assert.deepEqual(kinds, [['plan'], ['planProposal'], ['plan', 'edit']]);
 });
+
+test('skills from the Skill tool, SKILL.md reads and slash commands; review skills and agents add review checks', () => {
+  const lines = [
+    user('<command-name>/convergence-review</command-name>'),
+    toolUse('s1', 'Skill', { skill: 'claude-harness-task' }),
+    toolUse('s2', 'Read', { file_path: '/Users/x/.claude/skills/claude-harness-design/SKILL.md' }),
+    toolUse('s3', 'Agent', { subagent_type: 'claude-harness-reviewer', prompt: 'x' }),
+    toolUse('s4', 'Skill', { skill: 'convergence-review' }),
+  ];
+  const [turn] = parseClaudeSession(lines).turns;
+  assert.deepEqual(turn.events.map((event) => event.kind), ['skill', 'verify:review', 'skill', 'skill', 'read', 'verify:review', 'delegate', 'skill']);
+});
+
+test('api-request-route records are known', () => {
+  const result = parseClaudeSession([user('hi'), JSON.stringify({ type: 'api-request-route', provider: 'x', credential: 'y', sessionId: S })]);
+  assert.equal(result.parse.unknownRecords, 0);
+});

@@ -77,7 +77,7 @@ test('collectDevice produces validated summaries for every date, filters PR owne
   assert.deepEqual(Object.keys(first.summaries), ['2026-12-03', '2026-12-04', '2026-12-05']);
   assert.deepEqual(first.summaries['2026-12-03'].sources, {});
   const day = first.summaries['2026-12-04'].sources['claude-code'];
-  assert.deepEqual(day.turns, { total: 2, change: 2, contextFirst: 2, planned: 0, delegated: 0, verifiedBeforeDone: 2 });
+  assert.deepEqual(day.turns, { total: 2, change: 2, contextFirst: 2, planned: 0, skillGuided: 0, delegated: 0, verifiedBeforeDone: 2 });
   assert.deepEqual(day.prs, ['GraffitoRyu/x#3']);
   assert.equal(day.sessions.length, 2);
   assert.equal(first.stats.reparsed, 2);
@@ -179,4 +179,15 @@ test('collector LaunchAgent runs the pinned runtime daily and escapes paths', as
   assert.match(plist, new RegExp(`<string>${COLLECTOR_LABEL}</string>`));
   assert.match(plist, /<string>\/rt\/abc\/workflow-device\.mjs<\/string>\s*<string>run<\/string>\s*<string>--config<\/string>\s*<string>\/state\/a&amp;b\/device-config\.json<\/string>/);
   assert.match(plist, /<key>Hour<\/key><integer>8<\/integer><key>Minute<\/key><integer>0<\/integer>/);
+});
+
+test('collector state from older rules forces a full backfill', async () => {
+  const { mkdtemp, writeFile: write } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const { readCollectorState, writeCollectorState } = await import('../../scripts/profile-activity/workflow-collect.mjs');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'state-'));
+  await write(path.join(dir, 'collector-state.json'), JSON.stringify({ schemaVersion: 1, lastUploadedDate: '2026-12-05' }));
+  assert.equal(await readCollectorState(dir), null);
+  await writeCollectorState(dir, '2026-12-06');
+  assert.equal((await readCollectorState(dir)).lastUploadedDate, '2026-12-06');
 });

@@ -1,8 +1,31 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
-export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime'];
+export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
+
+// Skills: a skill is loaded when its SKILL.md is read (any tool or shell command), when the Skill tool runs,
+// or when a person runs it as a slash command. Names stay inside the adapters; only counts leave them.
+const SKILL_FILE = /skills\/(?:[\w.@-]+\/)*?([\w.-]+)\/SKILL\.md\b/g;
+// Output-style skills only change how replies are worded; they are not a work routine (decision 2026-12-07).
+const STYLE_SKILLS = new Set(['caveman', 'ultracave']);
+export function isWorkSkill(name) {
+  return typeof name === 'string' && Boolean(name) && !STYLE_SKILLS.has(name.split(':').at(-1));
+}
+export function skillNamesIn(text) {
+  if (typeof text !== 'string' || !text.includes('SKILL.md')) return [];
+  return [...new Set([...text.matchAll(SKILL_FILE)].map((match) => match[1]))].filter(isWorkSkill);
+}
+// A review or verification skill or agent counts as a review check (design decision 2026-12-07).
+const REVIEW_NAME = /(?:^|[^a-z])(?:review|reviewer|verif\w*|qa|audit)(?:$|[^a-z])|검토|검증/i;
+export function isReviewName(name) {
+  return typeof name === 'string' && REVIEW_NAME.test(name);
+}
+const BUILTIN_COMMANDS = new Set(['add-dir', 'agents', 'autocompact', 'bug', 'clear', 'compact', 'config', 'context', 'cost', 'doctor', 'effort', 'exit', 'export', 'fast', 'help', 'hooks', 'ide', 'init', 'login', 'logout', 'mcp', 'memory', 'model', 'output-style', 'permissions', 'plugin', 'plugins', 'release-notes', 'reload-plugins', 'remote-control', 'resume', 'rewind', 'status', 'statusline', 'terminal-setup', 'theme', 'usage', 'vim']);
+export function slashSkillName(text) {
+  const match = typeof text === 'string' ? /<command-name>\/?([\w:.-]+)<\/command-name>/.exec(text) : null;
+  return match && !BUILTIN_COMMANDS.has(match[1]) && isWorkSkill(match[1]) ? match[1] : null;
+}
 
 const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
 

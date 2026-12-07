@@ -1,6 +1,6 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isReviewName, skillNamesIn } from './workflow-classify.mjs';
 
 const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
 const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
@@ -44,6 +44,18 @@ export function parseCodexSession(lines) {
   let sessionId = null;
   let subagent = null;
   let current = null;
+  // Codex may log one SKILL.md read twice (tool call and command item); a skill counts once per turn.
+  const turnSkills = new WeakMap();
+  const addSkills = (turn, text, at) => {
+    for (const name of skillNamesIn(text)) {
+      if (!turnSkills.has(turn)) turnSkills.set(turn, new Set());
+      const seen = turnSkills.get(turn);
+      if (seen.has(name)) continue;
+      seen.add(name);
+      turn.events.push({ kind: 'skill', at });
+      if (isReviewName(name)) turn.events.push({ kind: 'verify:review', at });
+    }
+  };
 
   for (const line of lines) {
     if (!line.trim()) continue;
@@ -109,6 +121,7 @@ export function parseCodexSession(lines) {
       const item = payload.item ?? {};
       if (item.type === 'CommandExecution') {
         const command = commandText(item.command);
+        addSkills(turn, command, at);
         const kinds = new Set(classifyCommand(command));
         if (Array.isArray(item.parsed_cmd) && item.parsed_cmd.some((parsed) => READ_PARSED.has(parsed?.type))) kinds.add('read');
         const ok = item.exit_code === 0;
@@ -132,10 +145,16 @@ export function parseCodexSession(lines) {
 
     if (entry.type === 'response_item' && payload.type === 'function_call') {
       for (const kind of classifyCodexFunction(payload.name)) turn.events.push({ kind, at });
+      if (payload.name === 'spawn_agent') {
+        let args = {};
+        try { args = JSON.parse(payload.arguments ?? '{}'); } catch { args = {}; }
+        if (isReviewName(args?.task_name) || isReviewName(args?.agent_type)) turn.events.push({ kind: 'verify:review', at });
+      }
       continue;
     }
 
     if (entry.type === 'response_item' && payload.type === 'custom_tool_call' && typeof payload.input === 'string') {
+      addSkills(turn, payload.input, at);
       if (/\btools\.(?:create_goal|update_plan)\s*\(/.test(payload.input)) turn.events.push({ kind: 'plan', at });
       if (/\btools\.request_user_input\s*\(/.test(payload.input)) turn.events.push({ kind: 'ask', at });
     }

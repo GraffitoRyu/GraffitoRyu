@@ -10,8 +10,8 @@ const window = { from: '2026-11-06', to: '2026-12-05' };
 
 function aggregate(total, change, verified, asks = 2) {
   return {
-    turns: { total, change, contextFirst: change, planned: 1, delegated: 1, verifiedBeforeDone: verified },
-    verify: { test: 3, typeLint: 2, build: 0, runtime: 1 },
+    turns: { total, change, contextFirst: change, planned: 1, skillGuided: 1, delegated: 1, verifiedBeforeDone: verified },
+    verify: { test: 3, typeLint: 2, build: 0, runtime: 1, review: 1 },
     decide: { asks, interventions: 1 },
     lines: { added: 1, removed: 0 },
     usage: { input: 1000, cacheRead: 900, output: 10 },
@@ -48,7 +48,9 @@ test('section SVGs keep graphics and their labels, no external references, theme
   assert.match(en.summary, />50%</);
   assert.match(en.summary, />100%</);
   assert.match(en.stages, />25%<.*>33%</);
-  assert.match(en.stages, />360 checks</);
+  assert.match(en.stages, />420 checks</);
+  assert.match(en.stages, />Skill-guided<\/text>/);
+  assert.match(en.stages, /class="mix-review"/);
   assert.equal(/Agent workflow<\/text>|2026-11-06 —/.test(Object.values(en).join('')), false, 'heading and period are Markdown');
 });
 
