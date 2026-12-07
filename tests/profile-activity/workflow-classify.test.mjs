@@ -109,3 +109,23 @@ test('v5: script writes are edits; repo check scripts, prettier by path and play
   assert.deepEqual(classifyCodexFunction('followup_task'), ['delegate']);
   assert.deepEqual(classifyClaudeTool('SendMessage', {}), ['delegate']);
 });
+
+test('v6: shell comparisons and record writes are not edits; scratch folders are not the deliverable', async () => {
+  const { isRecordPath, inScratch } = await import('../../scripts/profile-activity/workflow-classify.mjs');
+  // `=>`, `>` comparisons and HTML inside quoted script text are not redirects.
+  assert.ok(!classifyCommand("node -e 'const f = (a) => a > 1; console.log(\"<b>x</b>\")'").includes('edit'));
+  assert.ok(!classifyCommand("python3 - <<'EOF'\nif a > b: print('<div>')\nEOF").includes('edit'));
+  assert.ok(classifyCommand('echo x > src/a.ts').includes('edit'));
+  // Logs, receipts and context records are results, not changes.
+  assert.ok(!classifyCommand('npm test 2>&1 | tee logs/run.log').includes('edit'));
+  assert.ok(!classifyCommand('echo ok > reports/qa-receipt.json').includes('edit'));
+  assert.deepEqual(classifyClaudeTool('Write', { file_path: 'docs/feeds/CONTEXT-FEEDS.md' }), []);
+  assert.deepEqual(classifyClaudeTool('Edit', { file_path: 'src/app.ts' }), ['edit']);
+  assert.ok(isRecordPath('.codex/context/CONTEXT-X.md') && !isRecordPath('src/a.ts'));
+  // Work done after moving into a temporary folder is scratch.
+  assert.ok(inScratch('cd /private/tmp/x && sed -i "" s/a/b/ f.js'));
+  assert.ok(inScratch('S=/private/tmp/x cd $S && cat > a.mjs <<EOF\nx\nEOF'));
+  assert.ok(!inScratch('X=/opt cd $X && sed -i s/a/b/ a.ts'));
+  assert.ok(classifyCommand('cd ~/proj && sed -i "" s/a/b/ src/a.ts').includes('edit'));
+  assert.ok(!classifyCommand('cd /tmp/y && sed -i "" s/a/b/ a.ts').includes('edit'));
+});

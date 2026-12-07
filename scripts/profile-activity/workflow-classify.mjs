@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 5;
+export const RULES_VERSION = 6;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -47,21 +47,62 @@ function segments(command) {
     .filter(Boolean);
 }
 
-const SCRIPT_WRITE = /\b(?:python3?|node)\b[^\n]*(?:<<|\s-[ce]\s)[\s\S]*(?:\.write_text\(|\.write_bytes\(|open\([^)\n]*,\s*['"][wa]|writeFileSync\(|writeFile\(|appendFileSync\()/;
+// The shell layer of a command: heredoc bodies and quoted strings with spaces are script or text, not shell.
+// Without this, `=>` in JavaScript, `a > b` in Python or `<div>` in a string read as file redirections (v6 fix).
+function shellLayer(command) {
+  return command
+    .replace(/<<-?\s*(['"]?)([\w-]+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (match) => match.slice(0, match.indexOf('\n')))
+    .replace(/'[^'\n]*[\s][^']*'|'[^']*\n[^']*'/g, "''")
+    .replace(/"(?:\\.|[^"\\])*[\s](?:\\.|[^"\\])*"/g, '""');
+}
+
+const INLINE_SCRIPT = /\b(?:python3?|node)\b[^\n]*(?:<<|\s-[ce]\s)/;
+const SCRIPT_WRITE = /\.write_text\(|\.write_bytes\(|open\([^)\n]*,\s*r?['"][wa]|writeFileSync\(|writeFile\(|appendFileSync\(/;
+// Writes that record results rather than change the work: logs, reports, evidence, caches and app state.
+const RECORD_PATH = /(?:^|\/)(?:logs?|reports?|evidence|tmp|cache|state|qa-supervision|Library)(?:\/|$)|\.codex\/(?:automations|sessions|memories|context)\/|(?:^|\/)CONTEXT-[\w.-]*\.md$|\.claude\/projects\/|(?:receipt|checkpoint|closeout|readback|manifest|ledger)[\w.-]*\.(?:json|md|txt)$|^\/(?:tmp|private\/tmp|dev)\/|\.log$/i;
+export function isRecordPath(target) {
+  return typeof target === 'string' && RECORD_PATH.test(target);
+}
+const WORK_FILE = /\.(?:tsx?|jsx?|mjs|cjs|s?css|html|vue|svelte|py|swift|kt|go|rs|ya?ml|toml|mdx?)$/i;
+
+function scriptWritesWork(command) {
+  if (!INLINE_SCRIPT.test(command) || !SCRIPT_WRITE.test(command)) return false;
+  // A script that names record paths (logs, receipts, checkpoints) and no work file is recording results.
+  const literals = [...command.matchAll(/['"]((?:~|\.{0,2}\/)?[\w.@-]+(?:\/[\w.@-]+)+|[\w.@-]+\.[a-z]{1,5})['"]/gi)].map((match) => match[1]);
+  const records = literals.filter((target) => RECORD_PATH.test(target));
+  // Bare file names (no folder) are usually joined onto a record folder, so only paths count as work files.
+  const work = literals.filter((target) => target.includes('/') && !RECORD_PATH.test(target) && WORK_FILE.test(target));
+  const recordsSomething = records.length > 0 || /CODEX_HOME|["']automations["']/.test(command);
+  const patches = /\.replace\(|re\.sub\(|replaceAll\(/.test(command);
+  if (recordsSomething && (work.length === 0 || !patches)) return false;
+  return true;
+}
+
+// Commands that start by moving into a temporary folder work on scratch files, not on the deliverable.
+const SCRATCH_CWD = /^\s*(?:(\w+)=["']?(?:\/private)?\/tmp\/\S*\s+)?(?:mkdir\s+-p\s+\S+\s*&&\s*)?cd\s+(?:["']?(?:\/private)?\/tmp\/|["']?\$\{?TMPDIR\b|["']?\$\{?(\w+)\}?["']?(?=[\s;&]))/;
+export function inScratch(command) {
+  const match = SCRATCH_CWD.exec(command);
+  if (!match) return false;
+  return match[2] === undefined || match[2] === match[1];
+}
+
 function writesFile(command) {
+  if (inScratch(command)) return false;
   if (EDIT_COMMAND.test(command)) return true;
-  if (SCRIPT_WRITE.test(command)) return true;
-  for (const match of command.matchAll(/(?<![0-9&<>])>>?\s*("?)([^\s"'|;&]+)\1/g)) {
-    if (!SAFE_REDIRECT_TARGET.test(match[2])) return true;
+  if (scriptWritesWork(command)) return true;
+  const shell = shellLayer(command);
+  for (const match of shell.matchAll(/(?:^|[\s;&|(])\d?>>?(?![=&>])\s*([^\s|;&<>()'"]+)/g)) {
+    if (!SAFE_REDIRECT_TARGET.test(match[1]) && !RECORD_PATH.test(match[1])) return true;
   }
-  return /\btee\s+(?:-a\s+)?(?!\/dev\/|\/tmp\/|\/private\/tmp\/)[^\s|;&-]/.test(command);
+  for (const match of shell.matchAll(/\btee\s+(?:-a\s+)?([^\s|;&]+)/g)) if (!SAFE_REDIRECT_TARGET.test(match[1]) && !RECORD_PATH.test(match[1])) return true;
+  return false;
 }
 
 // An ad-hoc assertion script (python/node via heredoc or -c/-e) counts as a test,
-// unless it also writes files (then it is an editing script that merely mentions assert).
+// unless it also changes work files (then it is an editing script that merely mentions assert).
 function isInlineAssertion(command) {
-  if (!/\b(?:python3?|node)\b[^\n]*(?:<<|\s-[ce]\s)/.test(command)) return false;
-  if (/open\([^)\n]*,\s*['"][wa]|\.write_text\(|writeFileSync\(|writeFile\(/.test(command)) return false;
+  if (!INLINE_SCRIPT.test(command)) return false;
+  if (scriptWritesWork(command)) return false;
   return /(?:^|[\n;"'{]\s*)(?:await\s+)?assert\b(?:\.\w+)?\s*[(\w]/.test(command);
 }
 
@@ -87,7 +128,7 @@ export function isLocalUrl(value) {
 const CLAUDE_TOOL_KINDS = new Map([
   ['Read', ['read']], ['Grep', ['read']], ['Glob', ['read']], ['LS', ['read']], ['NotebookRead', ['read']],
   ['WebFetch', ['read']], ['WebSearch', ['read']],
-  ['Edit', ['edit']], ['MultiEdit', ['edit']], ['Write', ['edit']], ['NotebookEdit', ['edit']],
+  ['NotebookEdit', ['edit']],
   ['TodoWrite', ['plan']], ['mcp__ccd_turn__update_plan', ['plan']],
   ['ExitPlanMode', ['plan', 'ask']],
   ['Agent', ['delegate']], ['Task', ['delegate']], ['SendMessage', ['delegate']],
@@ -97,6 +138,7 @@ const CLAUDE_TOOL_KINDS = new Map([
 // Claude Code tool_use block → event kinds.
 export function classifyClaudeTool(name, input = {}) {
   if (typeof name !== 'string') return [];
+  if (/^(?:Edit|MultiEdit|Write)$/.test(name)) return isRecordPath(input?.file_path) ? [] : ['edit'];
   if (CLAUDE_TOOL_KINDS.has(name)) return CLAUDE_TOOL_KINDS.get(name);
   if (name === 'Bash') return classifyCommand(input?.command);
   if (/^mcp__(?:remote-devices__)?Claude_Browser__preview_start$/.test(name)) return input?.name || isLocalUrl(input?.url) ? ['localPreview'] : ['browser'];

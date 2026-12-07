@@ -93,3 +93,14 @@ test('a skill loaded in a session guides that turn and every later turn of the s
   assert.equal(day.turns.total, 4);
   assert.equal(day.turns.skillGuided, 2);
 });
+
+test('v6: a check opening the next turn of the same session closes the previous change', () => {
+  const key = 'k'.repeat(32);
+  const at = (h) => `2026-12-05T0${h}:00:00Z`;
+  const run = (kinds) => reduceSessions([{ source: 'codex', sessionId: 's', turns: kinds.map((k, i) => turn(k, { startedAt: at(i + 1) })), looseUsage: [] }], { hmacKey: key })['2026-12-05'].codex.turns;
+  assert.equal(run([['edit'], ['verify:test', 'edit']]).verifiedBeforeDone, 1);
+  assert.equal(run([['edit'], ['edit', 'verify:test']]).verifiedBeforeDone, 1); // only the second turn itself
+  assert.equal(run([['edit'], ['read']]).verifiedBeforeDone, 0);
+  assert.equal(turnFacts(turn(['verify:test'])).verifiesCarried, true);
+  assert.equal(turnFacts(turn(['edit', 'verify:test'])).verifiesCarried, false);
+});

@@ -1,6 +1,6 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isReviewName, skillNamesIn } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
 
 const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
 const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
@@ -137,8 +137,10 @@ export function parseCodexSession(lines) {
         for (const kind of kinds) turn.events.push(kind.startsWith('verify:') ? { kind, at, ok } : { kind, at });
         if (kinds.has('pr')) turn.prs.push(...extractPrRefs(item.aggregated_output));
       } else if (item.type === 'FileChange') {
-        if (Object.keys(item.changes ?? {}).some(isPlanFile)) turn.events.push({ kind: 'plan', at });
-        turn.events.push({ kind: 'edit', at });
+        const changed = Object.keys(item.changes ?? {});
+        if (changed.some(isPlanFile)) turn.events.push({ kind: 'plan', at });
+        // Result records (logs, receipts, checkpoints) written after a check do not reopen the work.
+        if (changed.length === 0 || !changed.every(isRecordPath)) turn.events.push({ kind: 'edit', at });
         addFileChange(turn, item.changes);
       } else if (item.type === 'UserMessage') {
         if (isPlanRequest(itemText(item))) turn.events.push({ kind: 'plan', at });
