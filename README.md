@@ -49,10 +49,10 @@ I keep product context explicit and verify runtime behavior; the full agreed wor
 <!-- agent-workflow:summary:start -->
 <picture>
   <source media="(max-width: 1279px)" srcset="./assets/agent-workflow-summary-narrow.svg">
-  <img src="./assets/agent-workflow-summary.svg" alt="Verified before done 61% of 738 change turns" width="836">
+  <img src="./assets/agent-workflow-summary.svg" alt="Verified before done 63% of 1123 change turns" width="836">
 </picture>
 
-<sub>738 change turns · a test, type/lint, build or runtime check ran after the last edit · 2026-11-07 — 2026-12-06</sub>
+<sub>1123 change turns · a test, type/lint, build or runtime check ran after the last edit · 2026-11-07 — 2026-12-06</sub>
 <!-- agent-workflow:summary:end -->
 
 <!-- agent-workflow:stages:start -->
@@ -74,7 +74,7 @@ I keep product context explicit and verify runtime behavior; the full agreed wor
 <!-- agent-workflow:daily:end -->
 
 <!-- agent-workflow:notes:start -->
-<sub>Rates appear at n ≥ 20 · Codex records questions as plain replies, so asks are n/a · Tokens Codex 15.16B (account API) · Claude Code 551.6M (local logs, cache 99%) · rules v3 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
+<sub>Rates appear at n ≥ 20 · Codex records questions as plain replies, so asks are n/a · Tokens Codex 15.80B (account API) · Claude Code 917.1M (local logs, cache 99%) · rules v3 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
 <!-- agent-workflow:notes:end -->
 
 [ChatGPT profile](https://chatgpt.com/u/yth.gpt) · [How it works](./docs/profile-activity.md)

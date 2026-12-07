@@ -2,21 +2,21 @@
 <title>Agent workflow summary</title>
 <defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>
 <text x="0" y="18" font-size="12" opacity=".68">Verified before done</text>
-<text x="0" y="68" font-size="46" font-weight="650" class="accent">61%</text>
+<text x="0" y="68" font-size="46" font-weight="650" class="accent">63%</text>
 <circle class="src-codex" cx="138" cy="48" r="3.5"/><text x="147" y="52" font-size="10.5" opacity=".68">Codex</text>
-<text x="147" y="70" font-size="16" font-weight="600">63%</text>
+<text x="147" y="70" font-size="16" font-weight="600">66%</text>
 <circle class="src-claude-code" cx="250" cy="48" r="3.5"/><text x="259" y="52" font-size="10.5" opacity=".68">Claude Code</text>
-<text x="259" y="70" font-size="16" font-weight="600">43%</text>
+<text x="259" y="70" font-size="16" font-weight="600">42%</text>
 <line class="divider" x1="404" y1="6" x2="404" y2="86" opacity=".55"/>
 <text x="420" y="18" font-size="12" opacity=".68">Merged agent PRs</text>
 <text x="420" y="54" font-size="25" font-weight="650">—</text>
 <text x="420" y="76" font-size="10.5" opacity=".58">no PRs in scope yet</text>
 <line class="divider" x1="554" y1="6" x2="554" y2="86" opacity=".55"/>
 <text x="570" y="18" font-size="12" opacity=".68">Human decision points</text>
-<text x="570" y="54" font-size="25" font-weight="650">0.85</text>
+<text x="570" y="54" font-size="25" font-weight="650">0.79</text>
 <text x="570" y="76" font-size="10.5" opacity=".58">per 10 turns · Claude Code</text>
 <line class="divider" x1="704" y1="6" x2="704" y2="86" opacity=".55"/>
 <text x="720" y="18" font-size="12" opacity=".68">Human interventions</text>
-<text x="720" y="54" font-size="25" font-weight="650">37</text>
+<text x="720" y="54" font-size="25" font-weight="650">58</text>
 <text x="720" y="76" font-size="10.5" opacity=".58">stops and rejections</text>
 </svg>
