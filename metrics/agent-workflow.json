@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "metricScope": "agent-workflow",
-  "rulesVersion": 7,
+  "rulesVersion": 8,
   "timezone": "Asia/Seoul",
   "window": {
     "from": "2026-11-07",
@@ -12,7 +12,7 @@
     "turns": 3196,
     "changeTurns": 731,
     "verifiedBeforeDone": {
-      "rate": 0.952,
+      "rate": 0.955,
       "n": 731
     },
     "contextFirst": {
@@ -57,11 +57,11 @@
     "tokensPerMergedPr": null
   },
   "verifyMix": {
-    "n": 12801,
-    "test": 0.384,
-    "typeLint": 0.435,
+    "n": 12835,
+    "test": 0.383,
+    "typeLint": 0.433,
     "build": 0.001,
-    "runtime": 0.098,
+    "runtime": 0.1,
     "review": 0.082
   },
   "bySource": {
@@ -69,7 +69,7 @@
       "turns": 340,
       "changeTurns": 72,
       "verifiedBeforeDone": {
-        "rate": 0.889,
+        "rate": 0.917,
         "n": 72
       },
       "contextFirst": {
@@ -555,11 +555,11 @@
       "date": "2026-12-03",
       "turns": 152,
       "changeTurns": 27,
-      "verifiedBeforeDone": 22,
+      "verifiedBeforeDone": 24,
       "bySource": {
         "claude-code": {
           "change": 23,
-          "verified": 18
+          "verified": 20
         },
         "codex": {
           "change": 4,

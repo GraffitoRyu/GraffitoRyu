@@ -3,11 +3,11 @@
 <defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>
 <svg x="50%" overflow="visible"><g transform="translate(-131.5 0)">
 <text x="0" y="16" font-size="12" opacity=".68">Verified before done</text>
-<text x="0" y="62" font-size="46" font-weight="650" class="accent">95%</text>
+<text x="0" y="62" font-size="46" font-weight="650" class="accent">96%</text>
 <circle class="src-codex" cx="3.5" cy="80" r="3.5"/><text x="12" y="84" font-size="10.5" opacity=".68">Codex</text>
 <text x="12" y="103" font-size="16" font-weight="600">96%</text>
 <circle class="src-claude-code" cx="135.5" cy="80" r="3.5"/><text x="144" y="84" font-size="10.5" opacity=".68">Claude Code</text>
-<text x="144" y="103" font-size="16" font-weight="600">89%</text>
+<text x="144" y="103" font-size="16" font-weight="600">92%</text>
 <line class="divider" x1="0" y1="126" x2="263" y2="126" opacity=".55"/>
 <text x="0" y="146" font-size="12" opacity=".68">Merged agent PRs</text>
 <text x="0" y="163" font-size="10.5" opacity=".58">no PRs in scope yet</text>
