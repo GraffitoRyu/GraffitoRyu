@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 7;
+export const RULES_VERSION = 8;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -29,6 +29,15 @@ export function slashSkillName(text) {
 
 const ORCA_BROWSER = /\borca\s+(?:eval|snapshot|click|goto|open|wait|fill|type|press|hover|screenshot|reload|tab\s+(?:open|new|select|switch)|computer\s+(?!--?help|help|capabilities|permissions)[a-z-]+)\b/;
 const LOCAL_ADDRESS = /https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost|[\w.-]+\.test)(?::\d+)?(?:\/|\b)/i;
+
+// Orca called through a variable (O=/Applications/Orca.app/.../orca; $O eval ...) is still Orca (v8).
+function orcaByName(command) {
+  let out = command;
+  for (const match of command.matchAll(/(?:^|[\s;&(])(\w+)=["']?[^\s;&'"]*\/orca["']?(?=[\s;&]|$)/g)) {
+    out = out.replace(new RegExp(`"?\\$\\{?${match[1]}\\}?"?(?=\\s)`, 'g'), 'orca');
+  }
+  return out;
+}
 
 const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
 
@@ -102,9 +111,20 @@ function scratchTarget(target, vars) {
   return Boolean(match && vars.has(match[1]));
 }
 
+// sed -i / perl -pi on scratch or record files (the last argument of that command) is not a change (v8).
+function inPlaceEditsWork(command) {
+  if (/\bapply_patch\b/.test(command)) return true;
+  const vars = scratchVars(command);
+  return segments(command).some((part) => {
+    if (!/\bsed\s+-i\b|\bperl\s+-pi\b/.test(part)) return false;
+    const target = (part.trim().split(/\s+/).pop() ?? '').replace(/^["']|["']$/g, '');
+    return !(SAFE_REDIRECT_TARGET.test(target) || RECORD_PATH.test(target) || scratchTarget(target, vars));
+  });
+}
+
 function writesFile(command) {
   if (inScratch(command)) return false;
-  if (EDIT_COMMAND.test(command)) return true;
+  if (EDIT_COMMAND.test(command) && inPlaceEditsWork(command)) return true;
   if (scriptWritesWork(command)) return true;
   const shell = shellLayer(command);
   const vars = scratchVars(command);
@@ -132,7 +152,7 @@ export function classifyCommand(command) {
     if (rule.test(command) || (kind === 'test' && isInlineAssertion(command))) kinds.push(`verify:${kind}`);
   }
   // Orca's embedded browser and its desktop control are browser checks; a local address makes it a local preview (v7).
-  if (ORCA_BROWSER.test(command)) kinds.push(LOCAL_ADDRESS.test(command) ? 'localPreview' : 'browser');
+  if (ORCA_BROWSER.test(orcaByName(command))) kinds.push(LOCAL_ADDRESS.test(command) ? 'localPreview' : 'browser');
   if (/\bgh\s+pr\s+create\b/.test(command)) kinds.push('pr');
   return kinds;
 }

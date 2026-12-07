@@ -141,3 +141,13 @@ test('v7: writes through temp-path variables are scratch; Orca browser commands 
   assert.deepEqual(classifyCommand('orca terminal read --id 1'), []);
   assert.deepEqual(classifyCommand('orca computer --help'), []);
 });
+
+test('v8: Orca through a variable is Orca; in-place edits of scratch files are not changes', () => {
+  assert.deepEqual(classifyCommand('O=/Applications/Orca.app/Contents/Resources/bin/orca; $O eval "document.title"'), ['browser']);
+  assert.deepEqual(classifyCommand('O="/Applications/Orca.app/x/orca"; "$O" computer get-app-state --app Chrome'), ['browser']);
+  assert.deepEqual(classifyCommand('O=/x/orca; $O goto http://localhost:5173/'), ['localPreview']);
+  assert.ok(!classifyCommand('S=/private/tmp/x; sed -i "" s/a/b/ $S/scan.sh').includes('edit'));
+  assert.ok(!classifyCommand('sed -i "" s/a/b/ /tmp/a.sh').includes('edit'));
+  assert.ok(classifyCommand('sed -i "" s/a/b/ /tmp/a.sh && sed -i "" s/a/b/ src/b.ts').includes('edit'));
+  assert.ok(classifyCommand('for f in src/*.ts; do sed -i "" s/a/b/ "$f"; done').includes('edit'));
+});

@@ -185,6 +185,10 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 - 같은 세션에서 앞서 로컬 미리보기를 열었다면 이후 턴의 브라우저 확인도 런타임 검증으로 센다.
 - 설명(description)이 리뷰·검토인 일반 서브에이전트도 리뷰 검증으로 센다.
 
+**v8(2026-12-07):** v7 뒤 Mac mini에 남은 미검증 4턴 중 3턴의 규칙 공백을 메웠다.
+- 변수에 담아 부른 Orca(`O=…/orca; $O eval …`)도 Orca 브라우저 확인으로 센다.
+- `sed -i`·`perl -pi`의 대상 파일(명령의 마지막 인자)이 임시·기록 경로면 변경이 아니다. `apply_patch`는 항상 변경이다.
+
 ### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
 
 - **Codex 판단 지점:** v3까지는 `request_user_input`만 찾아 0건이 나와 "측정 불가"로 표시했다. Codex Desktop은 `request_user_input_async`로 질문하므로 v4(2026-12-07)부터 센다. 일반 답변 글로 묻는 질문은 세지 않는다.
