@@ -189,6 +189,13 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 - 변수에 담아 부른 Orca(`O=…/orca; $O eval …`)도 Orca 브라우저 확인으로 센다.
 - `sed -i`·`perl -pi`의 대상 파일(명령의 마지막 인자)이 임시·기록 경로면 변경이 아니다. `apply_patch`는 항상 변경이다.
 
+**v9(2026-12-07, 검증 종류 점검):** Verify 카드의 종류별 비중을 실제 명령과 대조했다.
+- 검사 이름은 실제로 실행한 명령에서만 센다. 읽기 명령(`cat vitest.config`, `tail …/.bin/tsc`, `rg eslint`)과 heredoc 본문의 글자, 줄을 넘는 일치는 검사가 아니다. `git diff --check`는 계속 Lint로 센다.
+- python·node 스크립트의 `assert` 중 결과 기록(로그·영수증·manifest·체크포인트) 경로를 다루거나 git 상태만 보는 것은 Test가 아니다(사용자 결정: 결과물 확인만 Test).
+- `git commit`·`git push` 출력에 husky·lint-staged·`check:pre-*` hook 실행이 보이면 Lint 검사로 센다(사용자의 lint 루틴은 hook과 `check:pre-push`로 돈다). `--no-verify`는 제외한다.
+- `pnpm buildcheck`는 Build로 센다.
+- MacBook 결과: Codex Test 3,238 → 1,476, 검증 후 종료 96% → 93%(기록 확인만 하고 끝낸 턴이 미검증으로 바뀜). Claude Code 검증 후 종료 87%.
+
 ### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
 
 - **Codex 판단 지점:** v3까지는 `request_user_input`만 찾아 0건이 나와 "측정 불가"로 표시했다. Codex Desktop은 `request_user_input_async`로 질문하므로 v4(2026-12-07)부터 센다. 일반 답변 글로 묻는 질문은 세지 않는다.

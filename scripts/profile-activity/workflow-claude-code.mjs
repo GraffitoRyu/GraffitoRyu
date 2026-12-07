@@ -1,6 +1,6 @@
 // Claude Code session transcript (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyClaudeTool, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
+import { classifyClaudeTool, countLines, hookChecked, isHookCommand, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
 
 const KNOWN_TYPES = new Set([
   'user', 'assistant', 'system', 'attachment', 'summary', 'pr-link', 'file-history-snapshot', 'file-history-delta',
@@ -42,6 +42,7 @@ export function parseClaudeSession(lines) {
   const turns = [];
   const seenUsage = new Set();
   const prCommandIds = new Set();
+  const hookCommands = new Map();
   const looseUsage = [];
   // Sidechain activity outside any human turn (a separate subagent transcript) is attached to the parent later.
   const orphan = container(null, null);
@@ -119,6 +120,8 @@ export function parseClaudeSession(lines) {
           const human = entry.toolDenialKind ? HUMAN_DENIAL_KINDS.has(entry.toolDenialKind) : LEGACY_HUMAN_DENIAL.test(resultText);
           if (human && !entry.isSidechain) target.events.push({ kind: 'intervention', at });
           if (prCommandIds.has(block.tool_use_id)) target.prs.push(...extractPrRefs(resultText));
+          // A commit or push whose output shows git hooks running counts as a lint check (v9).
+          if (hookCommands.has(block.tool_use_id) && hookChecked(hookCommands.get(block.tool_use_id), resultText)) target.events.push({ kind: 'verify:typeLint', at });
         }
       }
       continue;
@@ -136,6 +139,7 @@ export function parseClaudeSession(lines) {
       const kinds = classifyClaudeTool(block.name, input);
       for (const kind of kinds) target.events.push({ kind, at });
       if (kinds.includes('pr')) prCommandIds.add(block.id);
+      if (block.name === 'Bash' && isHookCommand(input.command)) hookCommands.set(block.id, input.command);
       if (block.name === 'Edit') {
         target.lines.added += countLines(input.new_string);
         target.lines.removed += countLines(input.old_string);

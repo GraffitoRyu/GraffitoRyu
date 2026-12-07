@@ -151,3 +151,21 @@ test('v8: Orca through a variable is Orca; in-place edits of scratch files are n
   assert.ok(classifyCommand('sed -i "" s/a/b/ /tmp/a.sh && sed -i "" s/a/b/ src/b.ts').includes('edit'));
   assert.ok(classifyCommand('for f in src/*.ts; do sed -i "" s/a/b/ "$f"; done').includes('edit'));
 });
+
+test('v9: checks count where they run; record and git-state asserts are not tests; hook output is a lint check', async () => {
+  const { hookChecked } = await import('../../scripts/profile-activity/workflow-classify.mjs');
+  const verify = (c) => classifyCommand(c).filter((k) => k.startsWith('verify:'));
+  assert.deepEqual(verify('cat vitest.config.mts | head'), []);
+  assert.deepEqual(verify('tail -n 30 node_modules/.bin/tsc'), []);
+  assert.deepEqual(verify('command -v pnpm\ntest -w ~/x'), []);
+  assert.deepEqual(verify("python3 - <<'PY'\nprint('pnpm test')\nPY"), []);
+  assert.deepEqual(verify('git diff --check'), ['verify:typeLint']);
+  assert.deepEqual(verify('bash -lc "pnpm lint"'), ['verify:typeLint']);
+  assert.deepEqual(verify('pnpm buildcheck'), ['verify:build']);
+  assert.deepEqual(verify("python3 - <<'PY'\nimport json\nassert json.load(open('logs/qa/x/receipt.json'))\nPY"), []);
+  assert.deepEqual(verify("python3 - <<'PY'\nimport subprocess\nassert not subprocess.check_output(['git','status','--porcelain'])\nPY"), []);
+  assert.deepEqual(verify("python3 - <<'PY'\ns=open('src/a/b.ts').read()\nassert s\nPY"), ['verify:test']);
+  assert.equal(hookChecked('git commit -m x', '[husky] → lint-staged ✔'), true);
+  assert.equal(hookChecked('git commit --no-verify -m x', 'husky'), false);
+  assert.equal(hookChecked('git push origin main', 'Everything up-to-date'), false);
+});

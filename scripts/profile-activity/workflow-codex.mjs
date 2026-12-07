@@ -1,6 +1,6 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, hookChecked, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
 
 const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
 const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
@@ -133,6 +133,7 @@ export function parseCodexSession(lines) {
         addSkills(turn, command, at);
         const kinds = new Set(classifyCommand(command));
         if (Array.isArray(item.parsed_cmd) && item.parsed_cmd.some((parsed) => READ_PARSED.has(parsed?.type))) kinds.add('read');
+        if (hookChecked(command, item.aggregated_output)) kinds.add('verify:typeLint');
         const ok = item.exit_code === 0;
         for (const kind of kinds) turn.events.push(kind.startsWith('verify:') ? { kind, at, ok } : { kind, at });
         if (kinds.has('pr')) turn.prs.push(...extractPrRefs(item.aggregated_output));

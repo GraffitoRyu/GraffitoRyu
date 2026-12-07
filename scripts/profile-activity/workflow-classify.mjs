@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 8;
+export const RULES_VERSION = 9;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -44,7 +44,7 @@ const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
 const VERIFY_RULES = [
   ['test', new RegExp(String.raw`\b(?:vitest|jest|pytest|playwright\s+test|node\s+--test|go\s+test|cargo\s+test|swift\s+test|xcodebuild\b[^\n]*\btest)\b|\b${PM}test(?::[\w-]+)?\b`)],
   ['typeLint', new RegExp(String.raw`\b(?:tsc|eslint|biome|ruff|mypy|stylelint|git\s+diff\s+(?:--cached\s+)?--check)\b|\bprettier\S*\s+(?:[^\n|;&]*\s)?--(?:check|list-different)\b|\b${PM}(?:lint|typecheck|type-check|check-types|check|format:check|gate|verify|validate)(?::[\w-]+)?\b`)],
-  ['build', new RegExp(String.raw`\b(?:next\s+build|vite\s+build|turbo\s+(?:run\s+)?build|cargo\s+build|go\s+build|xcodebuild)\b|\b${PM}build(?::[\w-]+)?\b`)],
+  ['build', new RegExp(String.raw`\b(?:next\s+build|vite\s+build|turbo\s+(?:run\s+)?build|cargo\s+build|go\s+build|xcodebuild)\b|\b${PM}build(?:check)?(?::[\w-]+)?\b`)],
   ['runtime', /\bcurl\b[^\n|;&]*\b(?:localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)\b|\bplaywright\s+(?:screenshot|pdf|open|codegen)\b|\bxcrun\s+simctl\b/],
 ];
 
@@ -134,12 +134,33 @@ function writesFile(command) {
   return false;
 }
 
+function runnableText(command) {
+  // Heredoc bodies are script text, not shell commands; segments are joined so a pattern cannot span two commands.
+  const shell = command.replace(/<<-?\s*(['"]?)([\w-]+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (match) => match.slice(0, match.indexOf('\n')));
+  return segments(shell).filter((part) => !READ_SEGMENT.test(part) || /\bgit\s+diff\b[^\n]*--check\b/.test(part)).join('\n;\n');
+}
+
+// Git hooks that ran on commit or push (husky, lint-staged, pre-commit/pre-push checks), read from the command output (v9).
+const HOOK_OUTPUT = /\[husky\]|\bhusky\b|lint-staged|check:pre-(?:push|commit)|Running tasks for staged files/;
+export function isHookCommand(command) {
+  return typeof command === 'string' && /\bgit\s+(?:-C\s+\S+\s+)?(?:commit|push)\b/.test(command) && !/--no-verify\b/.test(command);
+}
+export function hookChecked(command, output) {
+  return isHookCommand(command) && typeof output === 'string' && HOOK_OUTPUT.test(output);
+}
+
 // An ad-hoc assertion script (python/node via heredoc or -c/-e) counts as a test,
 // unless it also changes work files (then it is an editing script that merely mentions assert).
 function isInlineAssertion(command) {
   if (!INLINE_SCRIPT.test(command)) return false;
   if (scriptWritesWork(command)) return false;
-  return /(?:^|[\n;"'{]\s*)(?:await\s+)?assert\b(?:\.\w+)?\s*[(\w]/.test(command);
+  if (!/(?:^|[\n;"'{]\s*)(?:await\s+)?assert\b(?:\.\w+)?\s*[(\w]/.test(command)) return false;
+  // Checks of result records (logs, receipts, manifests, hashes of them) or of git state only are not tests of the work (v9).
+  const literals = [...command.matchAll(/['"]((?:~|\.{0,2}\/)?[\w.@-]+(?:\/[\w.@-]+)+|[\w.@-]+\.[a-z]{1,5})['"]/gi)].map((match) => match[1]);
+  if (literals.some((target) => RECORD_PATH.test(target)) || /CODEX_HOME|["']automations["']/.test(command)) return false;
+  const work = literals.filter((target) => !RECORD_PATH.test(target) && WORK_FILE.test(target));
+  if (work.length === 0 && /["']git["']\s*,/.test(command)) return false;
+  return true;
 }
 
 // Returns the event kinds a shell command contributes, in a stable order.
@@ -148,8 +169,10 @@ export function classifyCommand(command) {
   const kinds = [];
   if (segments(command).some((part) => READ_SEGMENT.test(part))) kinds.push('read');
   if (writesFile(command)) kinds.push('edit');
+  // Checks count only where a command runs them, not where a read command or quoted text names them (v9).
+  const runnable = runnableText(command);
   for (const [kind, rule] of VERIFY_RULES) {
-    if (rule.test(command) || (kind === 'test' && isInlineAssertion(command))) kinds.push(`verify:${kind}`);
+    if (rule.test(runnable) || (kind === 'test' && isInlineAssertion(command))) kinds.push(`verify:${kind}`);
   }
   // Orca's embedded browser and its desktop control are browser checks; a local address makes it a local preview (v7).
   if (ORCA_BROWSER.test(orcaByName(command))) kinds.push(LOCAL_ADDRESS.test(command) ? 'localPreview' : 'browser');
