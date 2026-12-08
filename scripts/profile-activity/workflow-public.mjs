@@ -36,7 +36,7 @@ function workflowRates(acc) {
   return {
     verifiedBeforeDone: rate(acc.turns.verifiedBeforeDone, acc.turns.change),
     contextFirst: rate(acc.turns.contextFirst, acc.turns.change),
-    planned: rate(acc.turns.planned, acc.turns.total),
+    planned: rate(acc.turns.planned, acc.turns.change),
     skillGuided: rate(acc.turns.skillGuided, acc.turns.total),
     delegated: rate(acc.turns.delegated, acc.turns.total),
   };

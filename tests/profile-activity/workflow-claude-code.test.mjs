@@ -105,7 +105,8 @@ test('skills from the Skill tool, SKILL.md reads and slash commands; review skil
     toolUse('s4', 'Skill', { skill: 'convergence-review' }),
   ];
   const [turn] = parseClaudeSession(lines).turns;
-  assert.deepEqual(turn.events.map((event) => event.kind), ['skill', 'verify:review', 'skill', 'skill', 'read', 'verify:review', 'delegate', 'skill']);
+  // v10: claude-harness-task has a planning step, so loading it is also a plan signal.
+  assert.deepEqual(turn.events.map((event) => event.kind), ['skill', 'verify:review', 'skill', 'plan', 'skill', 'read', 'verify:review', 'delegate', 'skill']);
 });
 
 test('api-request-route records are known', () => {
@@ -116,4 +117,9 @@ test('api-request-route records are known', () => {
 test('v7: a general agent described as a review counts as a review check', () => {
   const [turn] = parseClaudeSession([user('go'), toolUse('a1', 'Agent', { subagent_type: 'general-purpose', description: '리뷰: diff 검토', prompt: 'x' }), toolUse('a2', 'Agent', { subagent_type: 'general-purpose', description: 'Search files', prompt: 'x' })]).turns;
   assert.deepEqual(turn.events.map((event) => event.kind), ['verify:review', 'delegate', 'delegate']);
+});
+
+test('v10: reading a Jira issue is a plan signal', () => {
+  const [turn] = parseClaudeSession([user('go'), toolUse('j1', 'mcp__abc__getJiraIssue', { issueIdOrKey: 'X-1' }), toolUse('j2', 'mcp__abc__searchJiraIssuesUsingJql', { jql: 'x' })]).turns;
+  assert.deepEqual(turn.events.map((event) => event.kind), ['plan']);
 });

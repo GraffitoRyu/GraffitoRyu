@@ -40,7 +40,8 @@ test('reduceSessions aggregates per date and source, hashing session ids', () =>
   ];
   const out = reduceSessions(sessions, { hmacKey: KEY });
   const codex = out['2026-12-05'].codex;
-  assert.deepEqual(codex.turns, { total: 2, change: 1, contextFirst: 1, planned: 1, skillGuided: 0, delegated: 1, verifiedBeforeDone: 1 });
+  // v10: the plan turn makes no change, so it is not counted as planned.
+  assert.deepEqual(codex.turns, { total: 2, change: 1, contextFirst: 1, planned: 0, skillGuided: 0, delegated: 1, verifiedBeforeDone: 1 });
   assert.deepEqual(codex.decide, { asks: 1, interventions: 1 });
   assert.deepEqual(codex.usage, { input: 15, cacheRead: 4, output: 2, source: 'local-log' });
   assert.deepEqual(codex.prs, ['o/r#1']);
@@ -111,4 +112,16 @@ test('v7: a local preview opened earlier in the session keeps later browser chec
   const out = reduceSessions([{ source: 'claude-code', sessionId: 's', turns, looseUsage: [] }], { hmacKey: key })['2026-12-05']['claude-code'].turns;
   assert.equal(out.verifiedBeforeDone, 1);
   assert.equal(turnFacts(turn(['edit', 'browser'])).verifiedBeforeDone, false);
+});
+
+test('v10: planned counts change turns only, and a plan carries to the end of the session', () => {
+  const sessions = [{ source: 'codex', sessionId: 'a', turns: [
+    turn(['plan']),
+    turn(['read', 'edit', 'verify:test']),
+    turn(['ask']),
+    turn(['read', 'edit', 'verify:test']),
+  ] }, { source: 'codex', sessionId: 'b', turns: [turn(['read', 'edit', 'verify:test'])] }];
+  const t = reduceSessions(sessions, { hmacKey: KEY })['2026-12-05'].codex.turns;
+  assert.equal(t.change, 3);
+  assert.equal(t.planned, 2);
 });

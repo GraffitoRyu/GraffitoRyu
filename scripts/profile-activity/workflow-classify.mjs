@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 9;
+export const RULES_VERSION = 10;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -11,6 +11,18 @@ const SKILL_FILE = /skills\/(?:[\w.@-]+\/)*?([\w.-]+)\/SKILL\.md\b/g;
 const STYLE_SKILLS = new Set(['caveman', 'ultracave']);
 export function isWorkSkill(name) {
   return typeof name === 'string' && Boolean(name) && !STYLE_SKILLS.has(name.split(':').at(-1));
+}
+// Work skills whose procedure includes a planning step (decision 2026-12-08). Loading one is a plan signal.
+const PLAN_SKILLS = new Set([
+  'plan', 'uniai-issue-workflow', 'task', 'claude-harness-task', 'writing-plans', 'executing-plans', 'brainstorming',
+  'subagent-driven-development', 'openspec-propose', 'openspec-apply-change',
+]);
+export function isPlanSkill(name) {
+  return typeof name === 'string' && PLAN_SKILLS.has(name.split(':').at(-1));
+}
+// Reading a Jira issue before working treats the issue as the work spec (decision 2026-12-08).
+export function isIssueRead(toolName) {
+  return typeof toolName === 'string' && /getJiraIssue$/i.test(toolName);
 }
 export function skillNamesIn(text) {
   if (typeof text !== 'string' || !text.includes('SKILL.md')) return [];

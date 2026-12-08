@@ -36,6 +36,7 @@ function parseSource(value, name) {
   exactKeys(value, ['sessions', 'turns', 'verify', 'decide', 'lines', 'usage', 'prs', 'parse'], name);
   const turns = counts(value.turns, TURN_KEYS, `${name}.turns`);
   for (const key of ['change', 'planned', 'skillGuided', 'delegated']) if (turns[key] > turns.total) throw new Error(`${name}.turns.${key} exceeds total`);
+  if (turns.planned > turns.change) throw new Error(`${name}.turns.planned exceeds change`);
   for (const key of ['contextFirst', 'verifiedBeforeDone']) if (turns[key] > turns.change) throw new Error(`${name}.turns.${key} exceeds change`);
   exactKeys(value.usage, ['input', 'cacheRead', 'output', 'source'], `${name}.usage`);
   if (value.usage.source !== 'local-log') throw new Error(`invalid ${name}.usage.source`);

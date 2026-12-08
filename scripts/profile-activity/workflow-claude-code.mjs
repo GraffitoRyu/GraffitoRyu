@@ -1,6 +1,6 @@
 // Claude Code session transcript (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyClaudeTool, countLines, hookChecked, isHookCommand, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
+import { classifyClaudeTool, countLines, hookChecked, isHookCommand, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
 
 const KNOWN_TYPES = new Set([
   'user', 'assistant', 'system', 'attachment', 'summary', 'pr-link', 'file-history-snapshot', 'file-history-delta',
@@ -52,6 +52,7 @@ export function parseClaudeSession(lines) {
   const reviewSkills = new WeakMap();
   const addSkill = (target, name, at) => {
     target.events.push({ kind: 'skill', at });
+    if (isPlanSkill(name)) target.events.push({ kind: 'plan', at });
     if (!isReviewName(name)) return;
     if (!reviewSkills.has(target)) reviewSkills.set(target, new Set());
     const seen = reviewSkills.get(target);
@@ -133,6 +134,7 @@ export function parseClaudeSession(lines) {
       if (block?.type !== 'tool_use') continue;
       const input = block.input ?? {};
       if (/^(?:Write|Edit|MultiEdit)$/.test(block.name) && isPlanFile(input.file_path)) target.events.push({ kind: 'plan', at });
+      if (isIssueRead(block.name)) target.events.push({ kind: 'plan', at });
       if (block.name === 'Skill' && isWorkSkill(input.skill)) addSkill(target, input.skill, at);
       for (const name of skillNamesIn(block.name === 'Bash' ? input.command : block.name === 'Read' ? input.file_path : '')) addSkill(target, name, at);
       if (/^(?:Agent|Task)$/.test(block.name) && (isReviewName(input.subagent_type) || isReviewName(input.description))) target.events.push({ kind: 'verify:review', at });

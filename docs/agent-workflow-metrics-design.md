@@ -41,7 +41,7 @@
 | 지표 | 계산 | 공개 |
 |---|---|---|
 | 맥락 우선률 | 첫 파일 변경 전에 읽기·검색 행동이 있었던 변경 턴 ÷ 변경 턴 | 비율 + n |
-| 계획 수립 턴 | 아래 계획 신호가 있는 턴, 또는 같은 세션의 바로 앞 턴에 계획 신호가 있고 이번 턴에 파일을 바꾼 턴 ÷ 전체 턴 | 비율 |
+| 계획 수립 턴 | 변경 턴 중, 그 턴이나 같은 세션의 앞선 턴에 계획 신호가 있는 턴 ÷ 변경 턴 (v10) | 비율 |
 
 ### 4.2 Execute — 어떻게 위임하는가
 
@@ -156,7 +156,7 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 | 검증: 타입·린트 | `tsc`, `typecheck`, `eslint`, `lint`, `biome`, `ruff`, `mypy`, `prettier --check`(경로 실행 포함), `git diff --check`, 저장소 점검 스크립트(`check`, `check:*`, `format:check`, `gate`, `verify`, `validate`, v5) |
 | 검증: 빌드 | `build` 스크립트, `next build`, `vite build`, `xcodebuild` |
 | 검증: 런타임 | 브라우저 도구(`Claude_Browser`, `claude-in-chrome`, Codex 브라우저 자동화 `cua_repl`, v5), iOS 시뮬레이터(`xcrun simctl` 포함), `playwright screenshot` 등, `curl`로 로컬 서버 확인. 브라우저는 로컬 주소를 연 턴에서만 센다. |
-| 계획 (v2부터) | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`), Codex 앱 진행 체크리스트(`update_running_summary`)·목표(`create_goal`, `thread_goal_updated`), 프롬프트의 계획 요청(계획·플랜·plan), 번호 3단계 이상에 계획·단계·순서 표현이 있는 답변, plan·spec·design 이름이거나 plans·specs 폴더의 문서 작성. 글 내용은 로컬에서 참·거짓으로만 판정하고 밖으로 내보내지 않는다. |
+| 계획 (v2부터) | 계획 도구(`update_plan`, `TodoWrite`, `ExitPlanMode`), Codex 앱 진행 체크리스트(`update_running_summary`)·목표(`create_goal`, `thread_goal_updated`), 프롬프트의 계획 요청(계획·플랜·plan), 번호 3단계 이상에 계획·단계·순서 표현이 있는 답변, plan·spec·design 이름이거나 plans·specs 폴더의 문서 작성, Jira 이슈 읽기(`getJiraIssue`, v10), 계획 단계가 있는 작업 스킬 불러오기(v10). 글 내용은 로컬에서 참·거짓으로만 판정하고 밖으로 내보내지 않는다. |
 | 검증: 리뷰 (v3) | 리뷰 에이전트 위임(Claude Code `subagent_type`, Codex `task_name`에 review·reviewer·verif·qa·audit·검토·검증), 리뷰·검증 스킬 실행(같은 이름 규칙, 한 턴에 같은 스킬은 1회) |
 | 스킬 기반 (v3) | 세션에서 작업 스킬을 처음 불러온 턴부터 그 세션의 이후 모든 턴. 불러오기는 `Skill` 도구, 슬래시 명령(내장 명령 제외), `SKILL.md` 읽기(도구·셸 명령)로 판정한다. 답변 말투만 바꾸는 스킬(caveman, ultracave)은 제외한다. 스킬 이름은 수집기 밖으로 내보내지 않고 개수만 센다. 분모는 전체 턴이다. |
 | 위임 | `Agent`, Claude Code `SendMessage`(다른 세션·에이전트에 작업 전달, v5), Codex `spawn_agent`, `followup_task`, 다른 스레드에 작업 전달(`create_thread`, `send_message_to_thread`, v5) |
@@ -195,6 +195,14 @@ Claude Code는 도구 이름과 Bash 명령, Codex는 `exec_command` 인자 문�
 - `git commit`·`git push` 출력에 husky·lint-staged·`check:pre-*` hook 실행이 보이면 Lint 검사로 센다(사용자의 lint 루틴은 hook과 `check:pre-push`로 돈다). `--no-verify`는 제외한다.
 - `pnpm buildcheck`는 Build로 센다.
 - MacBook 결과: Codex Test 3,238 → 1,476, 검증 후 종료 96% → 93%(기록 확인만 하고 끝낸 턴이 미검증으로 바뀜). Claude Code 검증 후 종료 87%.
+
+**v10(2026-12-08, 계획 지표 점검):** 게시 수치 17%가 낮다는 사용자 지적으로 Plan 지표를 실제 로그와 대조했다.
+- 분모가 전체 턴이었다. 전체 턴의 77%는 파일을 바꾸지 않은 질문·상태 확인·세션 지시 턴이다. 분모를 변경 턴으로 바꿨다(사용자 결정, 검증·맥락 먼저와 같은 분모).
+- 계획은 바로 다음 턴까지만 이어졌다. 같은 세션에서 세운 계획은 세션 끝까지 이어지는 것으로 본다(사용자 결정).
+- Jira 이슈를 읽고 한 작업은 이슈를 작업 명세로 본다(사용자 결정).
+- 계획 단계가 있는 작업 스킬(이슈 워크플로, 작업 하네스, 계획 작성·실행, OpenSpec 제안·적용 등)을 불러오면 계획 신호다(사용자 결정). 이름 목록은 수집기 안에만 둔다.
+- 첫 답변의 짧은 실행 선언("A 대조하고 B 확인합니다")은 계획으로 세지 않는다(사용자 결정).
+- MacBook 결과(변경 턴 기준): Codex 38% → 95%, Claude Code 60% → 100%. 증가분 대부분은 세션 이어받기다(이어받기 없이 60%). 스킬·Jira 신호의 추가 기여는 Codex 16턴·4턴이다.
 
 ### 7.1 알려진 한계 (2026-12-06 실제 로그 dry-run 기준)
 

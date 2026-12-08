@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isLocalUrl, isPlanFile, isPlanProposal, isPlanRequest } from '../../scripts/profile-activity/workflow-classify.mjs';
+import { isPlanSkill, isIssueRead } from '../../scripts/profile-activity/workflow-classify.mjs';
 
 test('classifyCommand recognizes verification commands', () => {
   const cases = [
@@ -168,4 +169,14 @@ test('v9: checks count where they run; record and git-state asserts are not test
   assert.equal(hookChecked('git commit -m x', '[husky] → lint-staged ✔'), true);
   assert.equal(hookChecked('git commit --no-verify -m x', 'husky'), false);
   assert.equal(hookChecked('git push origin main', 'Everything up-to-date'), false);
+});
+
+test('v10: plan skills and issue reads', () => {
+  assert.equal(isPlanSkill('uniai-issue-workflow'), true);
+  assert.equal(isPlanSkill('superpowers:writing-plans'), true);
+  assert.equal(isPlanSkill('review'), false);
+  assert.equal(isPlanSkill('figma'), false);
+  assert.equal(isIssueRead('atlassian.getJiraIssue'), true);
+  assert.equal(isIssueRead('mcp__x__getJiraIssue'), true);
+  assert.equal(isIssueRead('atlassian.listJiraIssueComments'), false);
 });

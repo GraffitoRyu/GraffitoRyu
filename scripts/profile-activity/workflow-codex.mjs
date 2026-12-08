@@ -1,6 +1,6 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, hookChecked, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, hookChecked, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
 
 const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
 const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
@@ -62,6 +62,7 @@ export function parseCodexSession(lines) {
       if (seen.has(name)) continue;
       seen.add(name);
       turn.events.push({ kind: 'skill', at });
+      if (isPlanSkill(name)) turn.events.push({ kind: 'plan', at });
       if (isReviewName(name)) turn.events.push({ kind: 'verify:review', at });
     }
   };
@@ -148,7 +149,7 @@ export function parseCodexSession(lines) {
       } else if (item.type === 'AgentMessage') {
         if (item.delivery === 'async' && Array.isArray(item.questions) && item.questions.length > 0) addAsk(turn, item.id, at);
         if (isPlanProposal(itemText(item))) turn.events.push({ kind: 'planProposal', at });
-      } else if (item.type === 'McpToolCall' && PLAN_APP_TOOLS.has(item.tool)) {
+      } else if (item.type === 'McpToolCall' && (PLAN_APP_TOOLS.has(item.tool) || isIssueRead(item.tool))) {
         turn.events.push({ kind: 'plan', at });
       } else if (item.type === 'McpToolCall' && item.server === 'codex_app' && /^(?:create_thread|send_message_to_thread)$/.test(item.tool)) {
         turn.events.push({ kind: 'delegate', at });
