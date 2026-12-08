@@ -3,10 +3,10 @@
 <defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>
 <circle class="src-codex" cx="4" cy="7" r="3.5"/><text x="13" y="11" font-size="12"><tspan font-weight="600">Codex</tspan><tspan class="muted"> 89%</tspan></text>
 <text x="823" y="11" font-size="12" text-anchor="end"><tspan font-weight="600">Claude Code</tspan><tspan class="muted"> 11%</tspan></text><circle class="src-claude-code" cx="832" cy="7" r="3.5"/>
-<rect class="src-codex" x="0" y="20" width="746" height="6" rx="3"/>
-<rect class="src-claude-code" x="748" y="20" width="88" height="6" rx="3"/>
+<rect class="src-codex" x="0" y="20" width="744" height="6" rx="3"/>
+<rect class="src-claude-code" x="746" y="20" width="90" height="6" rx="3"/>
 <line class="grid" x1="0" y1="144.5" x2="836" y2="144.5" opacity=".65"/>
-<g><title>2026-11-07: Codex 13, Claude Code 0</title><clipPath id="bar-0-836"><rect x="5.9" y="125" width="16" height="19" rx="3"/></clipPath><g clip-path="url(#bar-0-836)"><rect class="src-codex" x="5.9" y="125" width="16" height="19"/></g></g>
+<rect class="bar-empty" x="5.9" y="142" width="16" height="2" rx="1"><title>2026-11-07: Codex 0, Claude Code 0</title></rect>
 <g><title>2026-11-08: Codex 25, Claude Code 0</title><clipPath id="bar-1-836"><rect x="33.8" y="107" width="16" height="37" rx="3"/></clipPath><g clip-path="url(#bar-1-836)"><rect class="src-codex" x="33.8" y="107" width="16" height="37"/></g></g>
 <g><title>2026-11-09: Codex 26, Claude Code 0</title><clipPath id="bar-2-836"><rect x="61.7" y="105" width="16" height="39" rx="3"/></clipPath><g clip-path="url(#bar-2-836)"><rect class="src-codex" x="61.7" y="105" width="16" height="39"/></g></g>
 <g><title>2026-11-10: Codex 26, Claude Code 0</title><clipPath id="bar-3-836"><rect x="89.5" y="105" width="16" height="39" rx="3"/></clipPath><g clip-path="url(#bar-3-836)"><rect class="src-codex" x="89.5" y="105" width="16" height="39"/></g></g>

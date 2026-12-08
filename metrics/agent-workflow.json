@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "metricScope": "agent-workflow",
-  "rulesVersion": 9,
+  "rulesVersion": 10,
   "timezone": "Asia/Seoul",
   "window": {
     "from": "2026-11-07",
@@ -9,31 +9,31 @@
   },
   "coverage": "complete",
   "summary": {
-    "turns": 3196,
-    "changeTurns": 731,
+    "turns": 3133,
+    "changeTurns": 718,
     "verifiedBeforeDone": {
       "rate": 0.929,
-      "n": 731
+      "n": 718
     },
     "contextFirst": {
       "rate": 0.993,
-      "n": 731
+      "n": 718
     },
     "planned": {
-      "rate": 0.17,
-      "n": 3196
+      "rate": 0.955,
+      "n": 718
     },
     "skillGuided": {
-      "rate": 0.951,
-      "n": 3196
+      "rate": 0.952,
+      "n": 3133
     },
     "delegated": {
-      "rate": 0.337,
-      "n": 3196
+      "rate": 0.332,
+      "n": 3133
     },
     "decisionPoints": {
-      "per10Turns": 0.81,
-      "n": 3196,
+      "per10Turns": 0.82,
+      "n": 3133,
       "sources": [
         "claude-code",
         "codex"
@@ -57,12 +57,12 @@
     "tokensPerMergedPr": null
   },
   "verifyMix": {
-    "n": 9995,
-    "test": 0.244,
-    "typeLint": 0.521,
+    "n": 9885,
+    "test": 0.243,
+    "typeLint": 0.522,
     "build": 0.001,
-    "runtime": 0.128,
-    "review": 0.106
+    "runtime": 0.13,
+    "review": 0.104
   },
   "bySource": {
     "claude-code": {
@@ -77,8 +77,8 @@
         "n": 72
       },
       "planned": {
-        "rate": 0.315,
-        "n": 340
+        "rate": 0.972,
+        "n": 72
       },
       "skillGuided": {
         "rate": 0.818,
@@ -100,31 +100,31 @@
       }
     },
     "codex": {
-      "turns": 2856,
-      "changeTurns": 659,
+      "turns": 2793,
+      "changeTurns": 646,
       "verifiedBeforeDone": {
         "rate": 0.929,
-        "n": 659
+        "n": 646
       },
       "contextFirst": {
         "rate": 0.994,
-        "n": 659
+        "n": 646
       },
       "planned": {
-        "rate": 0.153,
-        "n": 2856
+        "rate": 0.954,
+        "n": 646
       },
       "skillGuided": {
-        "rate": 0.967,
-        "n": 2856
+        "rate": 0.968,
+        "n": 2793
       },
       "delegated": {
-        "rate": 0.369,
-        "n": 2856
+        "rate": 0.365,
+        "n": 2793
       },
       "decisionPoints": {
-        "per10Turns": 0.81,
-        "n": 2856
+        "per10Turns": 0.82,
+        "n": 2793
       },
       "interventions": 46,
       "usage": {
@@ -137,17 +137,17 @@
   "days": [
     {
       "date": "2026-11-07",
-      "turns": 63,
-      "changeTurns": 13,
-      "verifiedBeforeDone": 12,
+      "turns": 0,
+      "changeTurns": 0,
+      "verifiedBeforeDone": 0,
       "bySource": {
         "claude-code": {
           "change": 0,
           "verified": 0
         },
         "codex": {
-          "change": 13,
-          "verified": 12
+          "change": 0,
+          "verified": 0
         }
       }
     },
