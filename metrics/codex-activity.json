@@ -3,74 +3,18 @@
   "metricScope": "codex-account-token-activity",
   "timezone": "Asia/Seoul",
   "window": {
-    "from": "2026-11-09",
-    "to": "2026-12-08"
+    "from": "2026-11-23",
+    "to": "2026-12-22"
   },
-  "asOfDate": "2026-12-08",
+  "asOfDate": "2026-12-22",
   "summary": {
-    "lifetimeTokens": 97065879783,
+    "lifetimeTokens": 98322025496,
     "peakDailyTokens": 2257004963,
     "longestRunningTurnSec": 59711,
-    "currentStreakDays": 114,
-    "longestStreakDays": 114
+    "currentStreakDays": 1,
+    "longestStreakDays": 116
   },
   "days": [
-    {
-      "date": "2026-11-09",
-      "tokens": 938479407
-    },
-    {
-      "date": "2026-11-10",
-      "tokens": 737112593
-    },
-    {
-      "date": "2026-11-11",
-      "tokens": 647278015
-    },
-    {
-      "date": "2026-11-12",
-      "tokens": 731416574
-    },
-    {
-      "date": "2026-11-13",
-      "tokens": 1068729023
-    },
-    {
-      "date": "2026-11-14",
-      "tokens": 294934590
-    },
-    {
-      "date": "2026-11-15",
-      "tokens": 152036998
-    },
-    {
-      "date": "2026-11-16",
-      "tokens": 878245126
-    },
-    {
-      "date": "2026-11-17",
-      "tokens": 677645375
-    },
-    {
-      "date": "2026-11-18",
-      "tokens": 828694118
-    },
-    {
-      "date": "2026-11-19",
-      "tokens": 1197867119
-    },
-    {
-      "date": "2026-11-20",
-      "tokens": 493228521
-    },
-    {
-      "date": "2026-11-21",
-      "tokens": 296929236
-    },
-    {
-      "date": "2026-11-22",
-      "tokens": 1261233237
-    },
     {
       "date": "2026-11-23",
       "tokens": 518746453
@@ -133,7 +77,63 @@
     },
     {
       "date": "2026-12-08",
-      "tokens": 38191326
+      "tokens": 111886276
+    },
+    {
+      "date": "2026-12-09",
+      "tokens": 19086955
+    },
+    {
+      "date": "2026-12-10",
+      "tokens": 20817928
+    },
+    {
+      "date": "2026-12-11",
+      "tokens": 0
+    },
+    {
+      "date": "2026-12-12",
+      "tokens": 0
+    },
+    {
+      "date": "2026-12-13",
+      "tokens": 11216915
+    },
+    {
+      "date": "2026-12-14",
+      "tokens": 0
+    },
+    {
+      "date": "2026-12-15",
+      "tokens": 3068133
+    },
+    {
+      "date": "2026-12-16",
+      "tokens": 0
+    },
+    {
+      "date": "2026-12-17",
+      "tokens": 43592801
+    },
+    {
+      "date": "2026-12-18",
+      "tokens": 34906027
+    },
+    {
+      "date": "2026-12-19",
+      "tokens": 710061
+    },
+    {
+      "date": "2026-12-20",
+      "tokens": 0
+    },
+    {
+      "date": "2026-12-21",
+      "tokens": 0
+    },
+    {
+      "date": "2026-12-22",
+      "tokens": 19040422
     }
   ]
 }
