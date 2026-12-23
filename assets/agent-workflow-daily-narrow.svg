@@ -2,10 +2,10 @@
 <title>Change turns per day</title>
 <defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>
 <svg x="50%" overflow="visible"><g transform="translate(-131.5 0)">
-<circle class="src-codex" cx="4" cy="7" r="3.5"/><text x="13" y="11" font-size="12"><tspan font-weight="600">Codex</tspan><tspan class="muted"> 34%</tspan></text>
-<text x="250" y="11" font-size="12" text-anchor="end"><tspan font-weight="600">Claude Code</tspan><tspan class="muted"> 66%</tspan></text><circle class="src-claude-code" cx="259" cy="7" r="3.5"/>
-<rect class="src-codex" x="0" y="20" width="90" height="6" rx="3"/>
-<rect class="src-claude-code" x="92" y="20" width="171" height="6" rx="3"/>
+<circle class="src-codex" cx="4" cy="7" r="3.5"/><text x="13" y="11" font-size="12"><tspan font-weight="600">Codex</tspan><tspan class="muted"> 32%</tspan></text>
+<text x="250" y="11" font-size="12" text-anchor="end"><tspan font-weight="600">Claude Code</tspan><tspan class="muted"> 68%</tspan></text><circle class="src-claude-code" cx="259" cy="7" r="3.5"/>
+<rect class="src-codex" x="0" y="20" width="84" height="6" rx="3"/>
+<rect class="src-claude-code" x="86" y="20" width="177" height="6" rx="3"/>
 <line class="grid" x1="0" y1="134.5" x2="263" y2="134.5" opacity=".65"/>
 <g><title>2026-11-23: Codex 20, Claude Code 0</title><clipPath id="bar-0-263"><rect x="1.9" y="119" width="5" height="15" rx="3"/></clipPath><g clip-path="url(#bar-0-263)"><rect class="src-codex" x="1.9" y="119" width="5" height="15"/></g></g>
 <g><title>2026-11-24: Codex 35, Claude Code 0</title><clipPath id="bar-1-263"><rect x="10.7" y="107" width="5" height="27" rx="3"/></clipPath><g clip-path="url(#bar-1-263)"><rect class="src-codex" x="10.7" y="107" width="5" height="27"/></g></g>
@@ -31,12 +31,12 @@
 <g><title>2026-12-14: Codex 0, Claude Code 40</title><clipPath id="bar-21-263"><rect x="186.0" y="103" width="5" height="31" rx="3"/></clipPath><g clip-path="url(#bar-21-263)"><rect class="src-claude-code" x="186.0" y="103" width="5" height="31"/></g></g>
 <g><title>2026-12-15: Codex 0, Claude Code 78</title><clipPath id="bar-22-263"><rect x="194.8" y="75" width="5" height="59" rx="3"/></clipPath><g clip-path="url(#bar-22-263)"><rect class="src-claude-code" x="194.8" y="75" width="5" height="59"/></g></g>
 <g><title>2026-12-16: Codex 0, Claude Code 118</title><clipPath id="bar-23-263"><rect x="203.5" y="44" width="5" height="90" rx="3"/></clipPath><g clip-path="url(#bar-23-263)"><rect class="src-claude-code" x="203.5" y="44" width="5" height="90"/></g></g>
-<g><title>2026-12-17: Codex 5, Claude Code 60</title><clipPath id="bar-24-263"><rect x="212.3" y="84" width="5" height="50" rx="3"/></clipPath><g clip-path="url(#bar-24-263)"><rect class="src-codex" x="212.3" y="130" width="5" height="4"/><rect class="src-claude-code" x="212.3" y="84" width="5" height="46"/></g></g>
+<g><title>2026-12-17: Codex 5, Claude Code 67</title><clipPath id="bar-24-263"><rect x="212.3" y="79" width="5" height="55" rx="3"/></clipPath><g clip-path="url(#bar-24-263)"><rect class="src-codex" x="212.3" y="130" width="5" height="4"/><rect class="src-claude-code" x="212.3" y="79" width="5" height="51"/></g></g>
 <g><title>2026-12-18: Codex 0, Claude Code 25</title><clipPath id="bar-25-263"><rect x="221.1" y="115" width="5" height="19" rx="3"/></clipPath><g clip-path="url(#bar-25-263)"><rect class="src-claude-code" x="221.1" y="115" width="5" height="19"/></g></g>
 <rect class="bar-empty" x="229.8" y="132" width="5" height="2" rx="1"><title>2026-12-19: Codex 0, Claude Code 0</title></rect>
 <rect class="bar-empty" x="238.6" y="132" width="5" height="2" rx="1"><title>2026-12-20: Codex 0, Claude Code 0</title></rect>
-<g><title>2026-12-21: Codex 0, Claude Code 29</title><clipPath id="bar-28-263"><rect x="247.4" y="112" width="5" height="22" rx="3"/></clipPath><g clip-path="url(#bar-28-263)"><rect class="src-claude-code" x="247.4" y="112" width="5" height="22"/></g></g>
-<g><title>2026-12-22: Codex 0, Claude Code 13</title><clipPath id="bar-29-263"><rect x="256.1" y="124" width="5" height="10" rx="3"/></clipPath><g clip-path="url(#bar-29-263)"><rect class="src-claude-code" x="256.1" y="124" width="5" height="10"/></g></g>
+<g><title>2026-12-21: Codex 0, Claude Code 48</title><clipPath id="bar-28-263"><rect x="247.4" y="97" width="5" height="37" rx="3"/></clipPath><g clip-path="url(#bar-28-263)"><rect class="src-claude-code" x="247.4" y="97" width="5" height="37"/></g></g>
+<g><title>2026-12-22: Codex 0, Claude Code 31</title><clipPath id="bar-29-263"><rect x="256.1" y="110" width="5" height="24" rx="3"/></clipPath><g clip-path="url(#bar-29-263)"><rect class="src-claude-code" x="256.1" y="110" width="5" height="24"/></g></g>
 <text class="muted" x="0" y="150" font-size="10" text-anchor="start">11-23</text>
 <text class="muted" x="127.1" y="150" font-size="10" text-anchor="middle">12-07</text>
 <text class="muted" x="263" y="150" font-size="10" text-anchor="end">12-22</text>
