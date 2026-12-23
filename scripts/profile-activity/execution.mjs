@@ -9,22 +9,52 @@ function exactKeys(value, expected, name) {
   if (Object.keys(value).sort().join(',') !== [...expected].sort().join(',')) throw new Error(`invalid ${name} keys`);
 }
 
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+// Error messages are mapped to these fixed codes; the message itself is never logged.
+const REASONS = [
+  [/^days must contain 30 entries$/, 'usage-days-incomplete'],
+  [/^days must be contiguous$/, 'usage-days-not-contiguous'],
+  [/^peak daily tokens mismatch$/, 'usage-peak-mismatch'],
+  [/^account token usage unavailable$/, 'usage-unavailable'],
+  [/^account token usage truncated$/, 'usage-truncated'],
+  [/^account token usage repeated a day$/, 'usage-day-repeated'],
+  [/^account token usage timed out$/, 'usage-timeout'],
+  [/^account token usage rejected$/, 'usage-rejected'],
+  [/^account token usage failed$/, 'usage-spawn-failed'],
+  [/^account token usage exited /, 'usage-process-exited'],
+  [/^invalid (?:usage day|daily tokens|day\.tokens)$/, 'usage-day-invalid'],
+  ...['lifetimeTokens', 'peakDailyTokens', 'longestRunningTurnSec', 'currentStreakDays', 'longestStreakDays'].map((key) => [new RegExp(`^invalid (?:summary\\.)?${key}$`), `usage-summary-${key}`]),
+  [/^Git hooks changed$/, 'git-hooks-changed'],
+  [/^publisher remote mismatch$/, 'publisher-remote-mismatch'],
+  [/^publish path outside allowlist$/, 'publish-path-refused'],
+  [/^publish candidate failed$/, 'publish-candidate-failed'],
+  [/^publish failed after candidate commit$/, 'publish-after-commit-failed'],
+];
+const REASON_CODES = new Set([...REASONS.map(([, code]) => code), 'unclassified']);
+
+function reasonCode(message) {
+  return REASONS.find(([pattern]) => pattern.test(message ?? ''))?.[1] ?? 'unclassified';
+}
+
 export function parseRunOutput(text) {
   const value = JSON.parse(text);
   if (value?.status === 'published') {
-    exactKeys(value, ['status', 'commit'], 'run result');
+    exactKeys(value, ['at', 'status', 'commit'], 'run result');
+    if (!TIMESTAMP.test(value.at)) throw new Error('invalid run time');
     if (!/^[0-9a-f]{40}$/.test(value.commit)) throw new Error('invalid publication commit');
     return value;
   }
   if (!['no-op', 'skipped-lock'].includes(value?.status)) throw new Error('invalid run status');
-  exactKeys(value, ['status'], 'run result');
+  exactKeys(value, ['at', 'status'], 'run result');
+  if (!TIMESTAMP.test(value.at)) throw new Error('invalid run time');
   return value;
 }
 
 export function parseRunFailure(text) {
   const value = JSON.parse(text);
-  exactKeys(value, ['status', 'stage', 'exitCode', 'signal', 'errorClass', 'stderrClass', 'stateChanged'], 'run failure');
+  exactKeys(value, ['at', 'status', 'stage', 'reason', 'exitCode', 'signal', 'errorClass', 'stderrClass', 'stateChanged'], 'run failure');
   if (value.status !== 'error' || value.stage !== 'run') throw new Error('invalid run failure');
+  if (!TIMESTAMP.test(value.at) || !REASON_CODES.has(value.reason)) throw new Error('invalid run failure');
   if (value.exitCode !== null && !Number.isSafeInteger(value.exitCode)) throw new Error('invalid run failure');
   if (value.signal !== null && typeof value.signal !== 'string') throw new Error('invalid run failure');
   if (!['permission', 'validation', 'integrity', 'execution'].includes(value.errorClass)) throw new Error('invalid run failure');
@@ -39,7 +69,7 @@ export function failureEvidence({ stage, error, stateChanged = 'unknown', exitCo
   const integrity = !permission && !validation && /runtime|manifest|receipt|repository|remote|hook|allowlist/i.test(error?.message ?? '');
   const errorClass = permission ? 'permission' : validation ? 'validation' : integrity ? 'integrity' : 'execution';
   const stderrClass = permission ? 'permission-denied' : validation ? 'validation-rejected' : integrity ? 'integrity-rejected' : 'execution-failed';
-  return { status: 'error', stage, exitCode: Number.isSafeInteger(exitCode) ? exitCode : null, signal: typeof signal === 'string' ? signal : null, errorClass, stderrClass, stateChanged };
+  return { at: new Date().toISOString(), status: 'error', stage, reason: reasonCode(error?.message), exitCode: Number.isSafeInteger(exitCode) ? exitCode : null, signal: typeof signal === 'string' ? signal : null, errorClass, stderrClass, stateChanged };
 }
 
 function installedPaths(receiptFile) {

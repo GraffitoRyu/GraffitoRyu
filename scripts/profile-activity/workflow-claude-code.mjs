@@ -7,6 +7,8 @@ const KNOWN_TYPES = new Set([
   'queue-operation', 'session-owner', 'data-flow-records', 'atis-latch', 'last-prompt', 'api-request-shape',
   'api-request-blob', 'api-request', 'ai-title', 'tools-used', 'cost-state', 'mode', 'relocated', 'custom-title',
   'agent-name', 'bridge-session', 'derived-from', 'denial-counts', 'api-request-route',
+  // A copy of a tool_use block already counted from its assistant record, and artifact bookkeeping.
+  'call-started', 'artifact-autoreact-ledger',
 ]);
 
 const INTERRUPT = /^\[Request interrupted by user/;

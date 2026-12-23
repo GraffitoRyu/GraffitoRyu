@@ -14,6 +14,9 @@ import { parseCodexSession } from './workflow-codex.mjs';
 import { DEVICE_SLOT, parseDeviceSummary } from './workflow-contract.mjs';
 import { attachSubagents, reduceSessions } from './workflow-reduce.mjs';
 
+// Bump when an adapter reads records differently but the metric rules stay the same: only the parse cache is
+// rebuilt, and days already uploaded are not collected again.
+const PARSER_VERSION = 2;
 const ADAPTERS = { 'claude-code': parseClaudeSession, codex: parseCodexSession };
 
 function exactKeys(value, expected, name) {
@@ -128,12 +131,12 @@ async function parseWithCache(file, source, info, cacheDir) {
   const cacheFile = path.join(cacheDir, `${createHash('sha256').update(`${source}\0${file}`).digest('hex')}.json`);
   try {
     const cached = JSON.parse(await readFile(cacheFile, 'utf8'));
-    if (cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.rulesVersion === RULES_VERSION) return { result: cached.result, cached: true };
+    if (cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.rulesVersion === RULES_VERSION && cached.parserVersion === PARSER_VERSION) return { result: cached.result, cached: true };
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
   }
   const result = ADAPTERS[source](await readLines(file));
-  await atomicWrite(cacheFile, JSON.stringify({ size: info.size, mtimeMs: info.mtimeMs, rulesVersion: RULES_VERSION, result }), cacheDir);
+  await atomicWrite(cacheFile, JSON.stringify({ size: info.size, mtimeMs: info.mtimeMs, rulesVersion: RULES_VERSION, parserVersion: PARSER_VERSION, result }), cacheDir);
   return { result, cached: false };
 }
 

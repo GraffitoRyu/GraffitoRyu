@@ -29,11 +29,15 @@ Private paths above are examples only and must not be committed. The installed c
 | 08:00 | MacBook and Mac mini | Agent workflow collector reads local Codex and Claude Code logs and pushes numbers-only daily summaries to the private data repository |
 | 09:00 | MacBook | Publisher reads the Codex account usage, merges the device summaries, renders, and publishes |
 
-The scheduler invokes the receipt-pinned installed runtime exactly once. The runtime queries the App Server, requires a complete schema-valid 30-day response, and publishes only:
+The scheduler invokes the receipt-pinned installed runtime exactly once. The runtime queries the App Server, builds a complete schema-valid 30-day series, and publishes only:
 
 - `metrics/codex-activity.json`, `assets/codex-activity.svg`, `assets/codex-activity-ko.svg`
 - `metrics/agent-workflow.json` and the six `assets/agent-workflow-*.svg` section images
 - the text inside the `agent-workflow` marker blocks in `README.md`; any change outside the markers is refused
+
+The App Server omits days without usage. A missing day is published as zero only when a later day is already reported. A missing newest day may only be late, so the window ends at the newest reported day instead. A response that starts inside the window is refused as truncated.
+
+Each log line carries the run time. A failure also carries a fixed `reason` code (for example `usage-days-incomplete`); the error text itself is never logged.
 
 The agent workflow part is optional (`workflow` in the installed config). If the data repository cannot be read or holds no summaries, that section stays unchanged and the Codex files still publish; the reason is written to `workflow-status.json` in the state directory.
 
@@ -45,7 +49,9 @@ Each publication attempt fetches the newest `origin/main`, uses an isolated cand
 node scripts/profile-activity/install-collector.mjs --config /private/path/device-config.json --runtime-root /private/runtime/collector --source-commit <full-commit-sha>
 ```
 
-The installer copies the runtime from the exact commit, stores the device config and a private HMAC key in the state directory, and registers a daily 08:00 LaunchAgent. Each device has its own `deviceSlot`; the publisher lists the slots it expects in `workflow.expectedDevices`.
+The installer copies the runtime from the exact commit, stores the device config and a private HMAC key in the state directory, and registers a daily 08:00 LaunchAgent. The collector stops when more than `maxUnknownRatio` of the log records have an unknown type. After checking a new record type, add it to `KNOWN_TYPES` and bump `PARSER_VERSION`, which rebuilds only the parse cache. Bump `RULES_VERSION` only when the metric rules change: it collects the whole 30 days again and lowers days whose logs are already gone.
+
+Each device has its own `deviceSlot`; the publisher lists the slots it expects in `workflow.expectedDevices`.
 
 ## Recovery
 

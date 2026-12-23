@@ -24,10 +24,10 @@ async function main() {
   const { summaries, stats } = await collectDevice(config, hmacKey, window);
   const upload = await uploadSummaries(config.dataRepo, config.deviceSlot, summaries, { dryRun: args.dryRun });
   if (!args.dryRun) await writeCollectorState(config.stateDir, asOfDate);
-  process.stdout.write(stableJson({ status: upload.status, window, changed: upload.changed.length, ...stats }));
+  process.stdout.write(stableJson({ at: new Date().toISOString(), status: upload.status, window, changed: upload.changed.length, ...stats }));
 }
 
 main().catch((error) => {
-  process.stderr.write(`${JSON.stringify({ status: 'error', message: String(error?.message ?? error).slice(0, 200) })}\n`);
+  process.stderr.write(`${JSON.stringify({ at: new Date().toISOString(), status: 'error', message: String(error?.message ?? error).slice(0, 200) })}\n`);
   process.exitCode = 1;
 });

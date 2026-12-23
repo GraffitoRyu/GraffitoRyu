@@ -4,7 +4,6 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-let addDays;
 let failureEvidence;
 let latestCompleteKstDate;
 let parseDate;
@@ -47,7 +46,7 @@ async function verifyBeforeImport(argv) {
 }
 
 async function loadRuntime() {
-  ({ addDays, latestCompleteKstDate, parseDate, stableJson } = await import('./contract.mjs'));
+  ({ latestCompleteKstDate, parseDate, stableJson } = await import('./contract.mjs'));
   ({ failureEvidence } = await import('./execution.mjs'));
   ({ readAccountTokenUsage } = await import('./app-server-usage.mjs'));
   ({ readConfig } = await import('./config.mjs'));
@@ -99,18 +98,10 @@ async function main() {
   await loadRuntime();
   const args = argumentsFor(process.argv.slice(2));
   const config = await readConfig(args.configFile);
-  // The account usage API can lag by a day. Without an explicit --as-of, fall back once to the day before
-  // so the daily run still publishes a complete 30-day window.
-  const read = (date) => readAccountTokenUsage({ codexBinary: config.codexBinary, window: { from: addDays(date, -29), to: date } });
-  let asOfDate = args.asOfDate ?? latestCompleteKstDate();
-  let activity;
-  try {
-    activity = await read(asOfDate);
-  } catch (error) {
-    if (args.asOfDate || !/30 entries/.test(error?.message ?? '')) throw error;
-    asOfDate = addDays(asOfDate, -1);
-    activity = await read(asOfDate);
-  }
+  // The account usage API can lag and omits idle days. Without an explicit --as-of, the window ends at the
+  // newest reported day so the daily run still publishes a complete 30-day window.
+  const activity = await readAccountTokenUsage({ codexBinary: config.codexBinary, asOfDate: args.asOfDate ?? latestCompleteKstDate(), exact: args.asOfDate !== null });
+  const { asOfDate } = activity;
   const generated = {
     'metrics/codex-activity.json': stableJson(activity),
     'assets/codex-activity.svg': renderActivitySvg(activity),
@@ -127,13 +118,13 @@ async function main() {
       await recordWorkflowStatus(config, { status: 'skipped', reason: String(error?.message ?? error).slice(0, 120) });
     }
   }
-  process.stdout.write(stableJson(await publishGenerated(config, generated, { dryRun: args.dryRun, transforms })));
+  process.stdout.write(stableJson({ at: new Date().toISOString(), ...await publishGenerated(config, generated, { dryRun: args.dryRun, transforms }) }));
 }
 
 main().catch((error) => {
   const evidence = failureEvidence
     ? failureEvidence({ stage: 'run', error, stateChanged: 'unknown', exitCode: 1 })
-    : { status: 'error', stage: 'startup', exitCode: 1, signal: null, errorClass: 'integrity', stderrClass: 'integrity-rejected', stateChanged: false };
+    : { at: new Date().toISOString(), status: 'error', stage: 'startup', reason: 'startup-integrity', exitCode: 1, signal: null, errorClass: 'integrity', stderrClass: 'integrity-rejected', stateChanged: false };
   process.stderr.write(`${JSON.stringify(evidence)}\n`);
   process.exitCode = 1;
 });

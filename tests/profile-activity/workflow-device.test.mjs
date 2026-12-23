@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -109,6 +109,34 @@ test('collectDevice fails closed on log format drift', async () => {
   const root = await fixture();
   await writeFile(path.join(root, 'codex', 'x.jsonl'), Array.from({ length: 10 }, () => JSON.stringify({ type: 'future_record' })).join('\n'));
   await assert.rejects(collectDevice(config(root), KEY, { from: '2026-12-03', to: '2026-12-05' }), /format drift/);
+});
+
+test('collectDevice accepts call-started and artifact ledger records without counting them', async () => {
+  const root = await fixture();
+  const window = { from: '2026-12-04', to: '2026-12-04' };
+  const before = (await collectDevice(config(root), KEY, window)).summaries['2026-12-04'].sources['claude-code'];
+  const file = path.join(root, 'claude', 'p', 's1.jsonl');
+  const extra = [
+    ...Array.from({ length: 5 }, () => ({ type: 'call-started', sessionId: 's1', timestamp: '2026-12-04T03:00:00Z', toolUseId: 't2', name: 'Edit', input: { old_string: 'a', new_string: 'b' } })),
+    { type: 'artifact-autoreact-ledger', v: 1, sessionId: 's1', artifacts: {} },
+  ].map((entry) => JSON.stringify(entry)).join('\n');
+  await writeFile(file, `${await readFile(file, 'utf8')}\n${extra}`);
+  const after = (await collectDevice(config(root), KEY, window)).summaries['2026-12-04'].sources['claude-code'];
+  assert.equal(after.parse.unknownRecords, 0);
+  assert.deepEqual({ ...after, parse: null }, { ...before, parse: null });
+});
+
+test('collectDevice re-parses files cached by an older parser', async () => {
+  const root = await fixture();
+  const window = { from: '2026-12-04', to: '2026-12-04' };
+  await collectDevice(config(root), KEY, window);
+  const cacheDir = path.join(root, 'state', 'parse-cache');
+  for (const name of await readdir(cacheDir)) {
+    const { parserVersion, ...old } = JSON.parse(await readFile(path.join(cacheDir, name), 'utf8'));
+    await writeFile(path.join(cacheDir, name), JSON.stringify(old));
+  }
+  assert.equal((await collectDevice(config(root), KEY, window)).stats.reparsed, 2);
+  assert.equal((await collectDevice(config(root), KEY, window)).stats.reparsed, 0);
 });
 
 test('parseDeviceSummary rejects free text and inconsistent counts', async () => {

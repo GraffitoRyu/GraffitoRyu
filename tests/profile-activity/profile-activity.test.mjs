@@ -6,10 +6,10 @@ import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { sanitizeAccountUsageResponse } from '../../scripts/profile-activity/app-server-usage.mjs';
+import { readAccountTokenUsage, sanitizeAccountUsageResponse } from '../../scripts/profile-activity/app-server-usage.mjs';
 import { parseConfig } from '../../scripts/profile-activity/config.mjs';
 import { addDays, latestCompleteKstDate, parsePublicActivity, stableJson } from '../../scripts/profile-activity/contract.mjs';
-import { failureEvidence, parseRunOutput, runInstalled } from '../../scripts/profile-activity/execution.mjs';
+import { failureEvidence, parseRunFailure, parseRunOutput, runInstalled } from '../../scripts/profile-activity/execution.mjs';
 import { assertAllowedPaths, expectedPaths, publishGenerated, verifyRuntimeManifest, WORKFLOW_PATHS, withPublisherLock } from '../../scripts/profile-activity/publish.mjs';
 import { renderActivitySvg } from '../../scripts/profile-activity/render.mjs';
 import { atomicWrite } from '../../scripts/profile-activity/storage.mjs';
@@ -82,6 +82,50 @@ test('App Server response is reduced without retaining arbitrary fields', () => 
   const result = sanitizeAccountUsageResponse({ summary: { ...sample.summary, account: 'PRIVATE' }, dailyUsageBuckets: sample.days.map((day) => ({ startDate: day.date, tokens: day.tokens, thread: 'PRIVATE' })), credential: 'PRIVATE' }, sample.window);
   assert.deepEqual(result, sample);
   assert.doesNotMatch(stableJson(result), /PRIVATE|thread|credential/);
+});
+
+const usageResponse = (days, summary = activity().summary) => ({ summary, dailyUsageBuckets: days.map((day) => ({ startDate: day.date, tokens: day.tokens })) });
+
+test('days the App Server omits count as zero once a later day is reported', () => {
+  const sample = activity();
+  const idle = ['2026-09-01', '2026-09-02', '2026-09-19'];
+  const result = sanitizeAccountUsageResponse(usageResponse(sample.days.filter((day) => !idle.includes(day.date))), sample.window);
+  assert.equal(result.days.length, 30);
+  assert.deepEqual(result.days, sample.days.map((day) => (idle.includes(day.date) ? { date: day.date, tokens: 0 } : day)));
+});
+
+test('omitted days are not filled when a later day has not been reported', () => {
+  const sample = activity();
+  assert.throws(() => sanitizeAccountUsageResponse(usageResponse(sample.days.slice(0, -1)), sample.window), /30 entries/);
+});
+
+test('a response that starts inside the window is refused as truncated', () => {
+  const sample = activity();
+  assert.throws(() => sanitizeAccountUsageResponse(usageResponse(sample.days.slice(5)), sample.window), /truncated/);
+});
+
+test('repeated or malformed response days are refused', () => {
+  const sample = activity();
+  assert.throws(() => sanitizeAccountUsageResponse(usageResponse([...sample.days, sample.days[3]]), sample.window), /repeated/);
+  assert.throws(() => sanitizeAccountUsageResponse(usageResponse([...sample.days, { date: 'soon', tokens: 1 }]), sample.window), /invalid/);
+});
+
+async function fakeCodex(days) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'profile-codex-'));
+  const file = path.join(root, 'codex');
+  const reply = JSON.stringify({ id: 7, result: usageResponse(days) });
+  await writeFile(file, `#!${process.execPath}\nprocess.stdin.on('data', (chunk) => { if (String(chunk).includes('account/usage/read')) console.log(${JSON.stringify(reply)}); });\n`, { mode: 0o755 });
+  return file;
+}
+
+test('the activity date falls back to the newest reported day', async () => {
+  const sample = activity();
+  const earlier = Array.from({ length: 5 }, (_, index) => ({ date: addDays(sample.window.from, index - 5), tokens: 1 }));
+  const codexBinary = await fakeCodex([...earlier, ...sample.days]);
+  assert.equal((await readAccountTokenUsage({ codexBinary, asOfDate: '2026-09-20' })).asOfDate, '2026-09-20');
+  assert.equal((await readAccountTokenUsage({ codexBinary, asOfDate: '2026-09-23' })).asOfDate, '2026-09-20');
+  assert.equal((await readAccountTokenUsage({ codexBinary, asOfDate: '2026-09-18' })).asOfDate, '2026-09-18');
+  await assert.rejects(readAccountTokenUsage({ codexBinary, asOfDate: '2026-09-23', exact: true }), /30 entries/);
 });
 
 test('English and Korean SVGs share verified values, layout, and theme opacity', () => {
@@ -161,10 +205,25 @@ test('committed runtime installs and removes through its verified receipt', asyn
 });
 
 test('installed execution accepts only terminal run statuses', () => {
-  assert.deepEqual(parseRunOutput('{"status":"no-op"}'), { status: 'no-op' });
-  assert.deepEqual(parseRunOutput('{"status":"published","commit":"0123456789012345678901234567890123456789"}'), { status: 'published', commit: '0123456789012345678901234567890123456789' });
+  assert.deepEqual(parseRunOutput('{"at":"2026-12-23T00:00:05.000Z","status":"no-op"}'), { at: '2026-12-23T00:00:05.000Z', status: 'no-op' });
+  assert.deepEqual(parseRunOutput('{"at":"2026-12-23T00:00:05.000Z","status":"published","commit":"0123456789012345678901234567890123456789"}'), { at: '2026-12-23T00:00:05.000Z', status: 'published', commit: '0123456789012345678901234567890123456789' });
   assert.throws(() => parseRunOutput('{"status":"awaiting-source"}'), /status/);
   assert.equal(failureEvidence({ stage: 'run', error: new Error('account token usage unavailable') }).errorClass, 'validation');
+});
+
+test('failure evidence carries a time and a fixed reason code, never free text', () => {
+  const reason = (message) => failureEvidence({ stage: 'run', error: new Error(message) }).reason;
+  assert.equal(reason('days must contain 30 entries'), 'usage-days-incomplete');
+  assert.equal(reason('invalid summary.currentStreakDays'), 'usage-summary-currentStreakDays');
+  assert.equal(reason('account token usage timed out'), 'usage-timeout');
+  assert.equal(reason('account token usage rejected'), 'usage-rejected');
+  assert.equal(reason('Git hooks changed'), 'git-hooks-changed');
+  assert.equal(reason('open /Users/someone/secret'), 'unclassified');
+  const evidence = failureEvidence({ stage: 'run', error: new Error('open /Users/someone/secret'), exitCode: 1 });
+  assert.doesNotMatch(JSON.stringify(evidence), /someone/);
+  assert.match(evidence.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(parseRunFailure(JSON.stringify(evidence)), evidence);
+  assert.throws(() => parseRunFailure(JSON.stringify({ ...evidence, reason: '/Users/someone' })), /run failure/);
 });
 
 test('installed execution preserves sanitized child failure evidence', async () => {
@@ -172,7 +231,7 @@ test('installed execution preserves sanitized child failure evidence', async () 
   const stateDir = path.join(root, 'state');
   const runtimeDir = path.join(root, 'runtime');
   const receiptFile = path.join(stateDir, 'installation-receipt.json');
-  const evidence = { status: 'error', stage: 'run', exitCode: 1, signal: null, errorClass: 'validation', stderrClass: 'validation-rejected', stateChanged: false };
+  const evidence = { at: '2026-12-23T00:00:05.000Z', status: 'error', stage: 'run', reason: 'usage-days-incomplete', exitCode: 1, signal: null, errorClass: 'validation', stderrClass: 'validation-rejected', stateChanged: false };
   await mkdir(stateDir);
   await mkdir(runtimeDir);
   await writeFile(path.join(runtimeDir, 'cli.mjs'), `process.stderr.write(${JSON.stringify(`${JSON.stringify(evidence)}\n`)}); process.exitCode = 1;\n`);
