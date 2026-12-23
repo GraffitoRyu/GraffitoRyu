@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isLocalUrl, isPlanFile, isPlanProposal, isPlanRequest } from '../../scripts/profile-activity/workflow-classify.mjs';
-import { isPlanSkill, isIssueRead } from '../../scripts/profile-activity/workflow-classify.mjs';
+import { isCommitCommand, isPlanSkill, isIssueRead } from '../../scripts/profile-activity/workflow-classify.mjs';
 
 test('classifyCommand recognizes verification commands', () => {
   const cases = [
@@ -179,4 +179,32 @@ test('v10: plan skills and issue reads', () => {
   assert.equal(isIssueRead('atlassian.getJiraIssue'), true);
   assert.equal(isIssueRead('mcp__x__getJiraIssue'), true);
   assert.equal(isIssueRead('atlassian.listJiraIssueComments'), false);
+});
+
+test('v11: writing documents only is not a change that needs a check', () => {
+  const edits = (command) => classifyCommand(command).includes('edit');
+  assert.deepEqual(classifyClaudeTool('Write', { file_path: '/repo/notes/요청.md' }), []);
+  assert.deepEqual(classifyClaudeTool('Edit', { file_path: 'docs/guide.mdx' }), []);
+  assert.deepEqual(classifyClaudeTool('Edit', { file_path: 'src/report.scss' }), ['edit']);
+  assert.deepEqual(classifyClaudeTool('Write', { file_path: 'tsconfig.json' }), ['edit']);
+  assert.ok(!edits('cat > notes/문의.md <<EOF\nx\nEOF'));
+  assert.ok(!edits('F=notes/answers.md; echo x >> "$F"'));
+  assert.ok(!edits('sed -i "" s/a/b/ design/skeleton.md'));
+  assert.ok(edits('sed -i "" s/a/b/ design/skeleton.md && sed -i "" s/a/b/ src/a.ts'));
+  const script = (file, body = '') => `python3 - <<'PY'\nfrom pathlib import Path\np=Path('${file}'); s=p.read_text(); assert 'x' in s\np.write_text(s.replace('x','${body}y'))\nPY`;
+  assert.deepEqual(classifyCommand(script('notes/팀/문의.md')), [], 'a document script is neither a change nor a test');
+  assert.ok(!edits(script('notes/문의.md', 'see `src/a.tsx` ')), 'a code file named in the text is not the target');
+  assert.ok(edits(script('src/a.tsx')));
+  assert.ok(edits("python3 - <<'PY'\nfrom pathlib import Path\nfor f in ['README.md','src/a.ts']:\n  p=Path(f); p.write_text(p.read_text().replace('x','y'))\nPY"));
+  for (const file of ['scripts/setup.sh', 'config.toml', 'data/i18n/ko.json', 'App.swift']) {
+    assert.ok(edits(`python3 - <<'PY'\nfrom pathlib import Path\nPath('${file}').write_text('x')\nPath('README.md').write_text('y')\nPY`), file);
+  }
+});
+
+test('v11: commits are recognised where they run', () => {
+  assert.equal(isCommitCommand('git add a && git commit -m "x"'), true);
+  assert.equal(isCommitCommand('git -C /repo commit --no-verify -m x'), true);
+  assert.equal(isCommitCommand('git commit --dry-run'), false);
+  assert.equal(isCommitCommand('git log --grep commit'), false);
+  assert.equal(isCommitCommand('echo "git commit later"'), false);
 });

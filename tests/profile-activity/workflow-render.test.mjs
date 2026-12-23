@@ -149,3 +149,13 @@ test('marker problems and outside edits are rejected', () => {
   assert.throws(() => replaceBlocks(README, { summary: 'x' }), /missing fragment/);
   assert.throws(() => assertOnlyBlocksChanged(README, README.replace('Intro stays.', 'Intro changed.')), /outside/);
 });
+
+test('a check kind with a share above zero and below one percent reads <1%, not 0%', () => {
+  const m = metrics();
+  m.verifyMix = { ...m.verifyMix, build: 0.002, runtime: 0 };
+  for (const variant of ['wide', 'narrow']) {
+    const { stages } = renderSectionSvgs(m, { variant });
+    assert.match(stages, />Build &lt;1%</);
+    assert.match(stages, />Run 0%</);
+  }
+});

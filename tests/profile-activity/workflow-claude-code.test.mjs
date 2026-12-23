@@ -93,7 +93,7 @@ test('Claude plan signals: plan request prompt, numbered proposal text, plan doc
     toolUse('w1', 'Write', { file_path: '/repo/docs/plans/a.md', content: 'x' }),
   ];
   const kinds = parseClaudeSession(lines).turns.map((t) => t.events.map((e) => e.kind));
-  assert.deepEqual(kinds, [['plan'], ['planProposal'], ['plan', 'edit']]);
+  assert.deepEqual(kinds, [['plan'], ['planProposal'], ['plan']]);
 });
 
 test('skills from the Skill tool, SKILL.md reads and slash commands; review skills and agents add review checks', () => {
@@ -122,4 +122,12 @@ test('v7: a general agent described as a review counts as a review check', () =>
 test('v10: reading a Jira issue is a plan signal', () => {
   const [turn] = parseClaudeSession([user('go'), toolUse('j1', 'mcp__abc__getJiraIssue', { issueIdOrKey: 'X-1' }), toolUse('j2', 'mcp__abc__searchJiraIssuesUsingJql', { jql: 'x' })]).turns;
   assert.deepEqual(turn.events.map((event) => event.kind), ['plan']);
+});
+
+test('v11: a commit is recorded after its hook check, and only when it succeeded', () => {
+  const kinds = (command, result, extra) => parseClaudeSession([user('go'), toolUse('c1', 'Bash', { command }), extra ?? toolResult('c1', result)]).turns[0].events.map((event) => event.kind);
+  assert.deepEqual(kinds('git commit -m x', '[husky] ok'), ['verify:typeLint', 'commit']);
+  assert.deepEqual(kinds('git commit --no-verify -m x', 'done'), ['commit']);
+  const failed = JSON.stringify({ type: 'user', sessionId: S, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', is_error: true, content: '[husky] lint failed' }] }, toolUseResult: 'x' });
+  assert.deepEqual(kinds('git commit -m x', '', failed), ['verify:typeLint']);
 });

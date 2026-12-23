@@ -18,7 +18,7 @@ function compact(value) {
 const COPY = {
   en: {
     summaryAlt: (m) => `Verified before done ${pct(m.summary.verifiedBeforeDone)} of ${m.summary.verifiedBeforeDone.n} change turns`,
-    caption: (m) => `<sub>${m.summary.verifiedBeforeDone.n} change turns · a test, type/lint, build or runtime check ran after the last edit · ${m.window.from} — ${m.window.to}${m.coverage === 'partial' ? ' · partial data' : ''}</sub>`,
+    caption: (m) => `<sub>${m.summary.verifiedBeforeDone.n} change turns · documents excluded · a test, type/lint, build or runtime check ran after the last edit · ${m.window.from} — ${m.window.to}${m.coverage === 'partial' ? ' · partial data' : ''}</sub>`,
     stagesAlt: 'Plan, execute, verify and decide stage metrics',
     dailyHeading: '**Change turns per day**',
     dailyCaption: '<sub>Last 30 days. Each bar stacks Codex (bottom) and Claude Code (top). Share above: all turns per platform.</sub>',
@@ -28,7 +28,7 @@ const COPY = {
   },
   ko: {
     summaryAlt: (m) => `완료 전 검증률 ${pct(m.summary.verifiedBeforeDone)}, 변경 턴 ${m.summary.verifiedBeforeDone.n}건`,
-    caption: (m) => `<sub>변경 턴 ${m.summary.verifiedBeforeDone.n}건 · 마지막 수정 뒤 테스트·타입/린트·빌드·실행 확인 · ${m.window.from} — ${m.window.to}${m.coverage === 'partial' ? ' · 일부 데이터' : ''}</sub>`,
+    caption: (m) => `<sub>변경 턴 ${m.summary.verifiedBeforeDone.n}건 · 문서만 쓴 턴 제외 · 마지막 수정 뒤 테스트·타입/린트·빌드·실행 확인 · ${m.window.from} — ${m.window.to}${m.coverage === 'partial' ? ' · 일부 데이터' : ''}</sub>`,
     stagesAlt: '계획·실행·검증·판단 단계 지표',
     dailyHeading: '**일별 변경 턴**',
     dailyCaption: '<sub>최근 30일. 막대는 Codex(아래)와 Claude Code(위)를 쌓은 것. 위 비중: 플랫폼별 전체 턴.</sub>',

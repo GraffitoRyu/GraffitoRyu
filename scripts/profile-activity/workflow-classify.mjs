@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 10;
+export const RULES_VERSION = 11;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -87,10 +87,36 @@ const RECORD_PATH = /(?:^|\/)(?:logs?|reports?|evidence|tmp|cache|state|qa-super
 export function isRecordPath(target) {
   return typeof target === 'string' && RECORD_PATH.test(target);
 }
+// Documents (requests, research notes, design notes, memory) have no test, lint or build to run, so writing only
+// documents is not a change that needs a check (v11, decision 2026-12-23).
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|json[c5]?|ya?ml|toml|(?:ba|z)?sh|py|rb|go|rs|swift|kts?|java|sql|s?css|less|html?|vue|svelte|svg|plist|env)$/i;
+const DOC_PATH = /\.(?:mdx?|markdown|txt|rst)$/i;
+export function isDocPath(target) {
+  return typeof target === 'string' && DOC_PATH.test(target);
+}
 const WORK_FILE = /\.(?:tsx?|jsx?|mjs|cjs|s?css|html|vue|svelte|py|swift|kt|go|rs|ya?ml|toml|mdx?)$/i;
+
+// Shell variables that hold a document path (F=notes/a.md).
+function docVars(command) {
+  return new Set([...command.matchAll(/(?:^|[\s;&(])(\w+)=(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&]+))/g)].filter((match) => isDocPath(match[2] ?? match[3] ?? match[4])).map((match) => match[1]));
+}
+function docTarget(target, vars) {
+  const variable = /^\$\{?(\w+)\}?$/.exec(target);
+  return isDocPath(target) || Boolean(variable && vars.has(variable[1]));
+}
+
+// An inline script that names a document and no other work file. A code file counts only as a whole quoted
+// string: document text may mention code files.
+function scriptWritesDocs(command) {
+  if (!INLINE_SCRIPT.test(command) || !SCRIPT_WRITE.test(command)) return false;
+  const files = [...command.matchAll(/(['"])([^'"\n]+)\1/g)].map((match) => match[2]);
+  if (files.some((file) => !/\s/.test(file) && !isDocPath(file) && !RECORD_PATH.test(file) && (WORK_FILE.test(file) || CODE_FILE.test(file)))) return false;
+  return files.some(isDocPath) || docVars(command).size > 0;
+}
 
 function scriptWritesWork(command) {
   if (!INLINE_SCRIPT.test(command) || !SCRIPT_WRITE.test(command)) return false;
+  if (scriptWritesDocs(command)) return false;
   // A script that names record paths (logs, receipts, checkpoints) and no work file is recording results.
   const literals = [...command.matchAll(/['"]((?:~|\.{0,2}\/)?[\w.@-]+(?:\/[\w.@-]+)+|[\w.@-]+\.[a-z]{1,5})['"]/gi)].map((match) => match[1]);
   const records = literals.filter((target) => RECORD_PATH.test(target));
@@ -127,10 +153,11 @@ function scratchTarget(target, vars) {
 function inPlaceEditsWork(command) {
   if (/\bapply_patch\b/.test(command)) return true;
   const vars = scratchVars(command);
+  const docs = docVars(command);
   return segments(command).some((part) => {
     if (!/\bsed\s+-i\b|\bperl\s+-pi\b/.test(part)) return false;
     const target = (part.trim().split(/\s+/).pop() ?? '').replace(/^["']|["']$/g, '');
-    return !(SAFE_REDIRECT_TARGET.test(target) || RECORD_PATH.test(target) || scratchTarget(target, vars));
+    return !(SAFE_REDIRECT_TARGET.test(target) || RECORD_PATH.test(target) || docTarget(target, docs) || scratchTarget(target, vars));
   });
 }
 
@@ -140,7 +167,8 @@ function writesFile(command) {
   if (scriptWritesWork(command)) return true;
   const shell = shellLayer(command);
   const vars = scratchVars(command);
-  const counts = (target) => !SAFE_REDIRECT_TARGET.test(target) && !RECORD_PATH.test(target) && !scratchTarget(target, vars);
+  const docs = docVars(command);
+  const counts = (target) => !SAFE_REDIRECT_TARGET.test(target) && !RECORD_PATH.test(target) && !docTarget(target, docs) && !scratchTarget(target, vars);
   for (const match of shell.matchAll(/(?:^|[\s;&|(])\d?>>?(?![=&>])\s*"?([^\s|;&<>()'"]+)/g)) if (counts(match[1])) return true;
   for (const match of shell.matchAll(/\btee\s+(?:-a\s+)?"?([^\s|;&"]+)/g)) if (counts(match[1])) return true;
   return false;
@@ -157,6 +185,10 @@ const HOOK_OUTPUT = /\[husky\]|\bhusky\b|lint-staged|check:pre-(?:push|commit)|R
 export function isHookCommand(command) {
   return typeof command === 'string' && /\bgit\s+(?:-C\s+\S+\s+)?(?:commit|push)\b/.test(command) && !/--no-verify\b/.test(command);
 }
+// A commit closes the work: a change committed before any check stays unverified (v11).
+export function isCommitCommand(command) {
+  return typeof command === 'string' && segments(runnableText(command)).some((part) => /^git\s+(?:-[Cc]\s+\S+\s+)*commit\b/.test(part) && !/\s--dry-run\b/.test(part));
+}
 export function hookChecked(command, output) {
   return isHookCommand(command) && typeof output === 'string' && HOOK_OUTPUT.test(output);
 }
@@ -165,7 +197,7 @@ export function hookChecked(command, output) {
 // unless it also changes work files (then it is an editing script that merely mentions assert).
 function isInlineAssertion(command) {
   if (!INLINE_SCRIPT.test(command)) return false;
-  if (scriptWritesWork(command)) return false;
+  if (scriptWritesWork(command) || scriptWritesDocs(command)) return false;
   if (!/(?:^|[\n;"'{]\s*)(?:await\s+)?assert\b(?:\.\w+)?\s*[(\w]/.test(command)) return false;
   // Checks of result records (logs, receipts, manifests, hashes of them) or of git state only are not tests of the work (v9).
   const literals = [...command.matchAll(/['"]((?:~|\.{0,2}\/)?[\w.@-]+(?:\/[\w.@-]+)+|[\w.@-]+\.[a-z]{1,5})['"]/gi)].map((match) => match[1]);
@@ -211,7 +243,7 @@ const CLAUDE_TOOL_KINDS = new Map([
 // Claude Code tool_use block → event kinds.
 export function classifyClaudeTool(name, input = {}) {
   if (typeof name !== 'string') return [];
-  if (/^(?:Edit|MultiEdit|Write)$/.test(name)) return isRecordPath(input?.file_path) ? [] : ['edit'];
+  if (/^(?:Edit|MultiEdit|Write)$/.test(name)) return isRecordPath(input?.file_path) || isDocPath(input?.file_path) ? [] : ['edit'];
   if (CLAUDE_TOOL_KINDS.has(name)) return CLAUDE_TOOL_KINDS.get(name);
   if (name === 'Bash') return classifyCommand(input?.command);
   if (/^mcp__(?:remote-devices__)?Claude_Browser__preview_start$/.test(name)) return input?.name || isLocalUrl(input?.url) ? ['localPreview'] : ['browser'];

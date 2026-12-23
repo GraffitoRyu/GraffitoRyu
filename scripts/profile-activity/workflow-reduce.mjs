@@ -23,6 +23,7 @@ export function emptyAggregate() {
 // Per-turn workflow facts. Browser actions count as runtime verification only after a local preview in the same turn.
 // carriedPlan: an earlier turn of the same session planned or proposed a plan, and this turn carries it out (v10: until the session ends).
 // previewOpen: a local preview opened earlier in the same session stays open, so later browser checks count (v7).
+// firstClose: what comes first in the turn, a check that ran or a commit. A review alone does not close earlier changes (v11).
 export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {}) {
   const verify = Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0]));
   let firstEdit = -1;
@@ -30,6 +31,8 @@ export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {
   let firstRead = -1;
   let lastVerify = -1;
   let firstVerify = -1;
+  let lastCommit = -1;
+  let firstClose = null;
   let localPreview = previewOpen;
   let asks = 0;
   let interventions = 0;
@@ -37,6 +40,10 @@ export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {
   let delegated = false;
   let skill = false;
   turn.events.forEach(({ kind }, index) => {
+    if (kind === 'commit') {
+      lastCommit = index;
+      firstClose ??= 'commit';
+    } else if (kind === 'localPreview' || (kind === 'browser' && localPreview) || (kind.startsWith('verify:') && kind !== 'verify:review')) firstClose ??= 'check';
     if (kind === 'edit') {
       if (firstEdit < 0) firstEdit = index;
       lastEdit = index;
@@ -69,6 +76,8 @@ export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {
     verifiedBeforeDone: change && lastVerify > lastEdit,
     // This turn opens with a check before changing anything: it can close the previous turn's change.
     verifiesCarried: firstVerify >= 0 && (firstEdit < 0 || firstVerify < firstEdit),
+    firstClose,
+    committedAfterEdit: lastCommit > lastEdit,
     // Planned is a share of change turns (v10): a turn without edits is not counted as planned.
     planned: change && (planned || carriedPlan),
     planSignal: planned,
@@ -164,10 +173,12 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
       allFacts.push(facts);
     }
     // A change is verified before done when the check comes after the last edit in the same turn, or when the
-    // next turn of the same session checks before editing again (work often closes over two turns; v6).
+    // next turn of the same session checks before editing again (work often closes over two turns; v6), or when a
+    // later turn of the session runs a check before the change is committed (v11).
+    const checkedBeforeCommit = (index) => !allFacts[index].committedAfterEdit && allFacts.slice(index + 1).find(({ firstClose }) => firstClose)?.firstClose === 'check';
     turns.forEach((turn, index) => {
       const facts = allFacts[index];
-      const verifiedBeforeDone = facts.verifiedBeforeDone || (facts.change && Boolean(allFacts[index + 1]?.verifiesCarried));
+      const verifiedBeforeDone = facts.verifiedBeforeDone || (facts.change && (Boolean(allFacts[index + 1]?.verifiesCarried) || checkedBeforeCommit(index)));
       skillLoaded = skillLoaded || facts.skillSignal;
       const target = bucket(kstDate(turn.startedAt), session.source);
       if (!target) return;

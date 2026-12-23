@@ -100,7 +100,7 @@ test('v6: a check opening the next turn of the same session closes the previous 
   const at = (h) => `2026-12-05T0${h}:00:00Z`;
   const run = (kinds) => reduceSessions([{ source: 'codex', sessionId: 's', turns: kinds.map((k, i) => turn(k, { startedAt: at(i + 1) })), looseUsage: [] }], { hmacKey: key })['2026-12-05'].codex.turns;
   assert.equal(run([['edit'], ['verify:test', 'edit']]).verifiedBeforeDone, 1);
-  assert.equal(run([['edit'], ['edit', 'verify:test']]).verifiedBeforeDone, 1); // only the second turn itself
+  assert.equal(run([['edit'], ['edit', 'verify:test']]).verifiedBeforeDone, 2); // v11: one check before the commit closes both
   assert.equal(run([['edit'], ['read']]).verifiedBeforeDone, 0);
   assert.equal(turnFacts(turn(['verify:test'])).verifiesCarried, true);
   assert.equal(turnFacts(turn(['edit', 'verify:test'])).verifiesCarried, false);
@@ -124,4 +124,20 @@ test('v10: planned counts change turns only, and a plan carries to the end of th
   const t = reduceSessions(sessions, { hmacKey: KEY })['2026-12-05'].codex.turns;
   assert.equal(t.change, 3);
   assert.equal(t.planned, 2);
+});
+
+test('v11: a check before the commit closes every open change of the session', () => {
+  const run = (kinds) => reduceSessions([{ source: 'codex', sessionId: 's', turns: kinds.map((k) => turn(k)), looseUsage: [] }], { hmacKey: KEY })['2026-12-05'].codex.turns.verifiedBeforeDone;
+  assert.equal(run([['edit'], ['read'], ['edit'], ['edit', 'verify:typeLint', 'commit']]), 3);
+  assert.equal(run([['edit'], ['read'], ['commit'], ['verify:test']]), 0, 'committed before any check');
+  assert.equal(run([['edit', 'commit'], ['read'], ['verify:test']]), 0, 'committed in the same turn');
+  assert.equal(run([['edit'], ['read'], ['read']]), 0, 'never checked');
+  assert.equal(run([['edit'], ['read'], ['verify:review']]), 0, 'a review does not close an earlier change');
+  assert.equal(run([['edit'], ['read'], ['browser']]), 0, 'a browser without a local preview is not a check');
+  assert.equal(run([['localPreview'], ['edit'], ['read'], ['browser']]), 1);
+});
+
+test('v11: a check in another session does not close a change', () => {
+  const session = (sessionId, kinds) => ({ source: 'codex', sessionId, turns: kinds.map((k) => turn(k)), looseUsage: [] });
+  assert.equal(reduceSessions([session('a', [['edit']]), session('b', [['verify:test']])], { hmacKey: KEY })['2026-12-05'].codex.turns.verifiedBeforeDone, 0);
 });

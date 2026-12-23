@@ -12,7 +12,8 @@ function escapeXml(value) {
 }
 
 const pct = (value) => (value?.rate === null || value?.rate === undefined ? '—' : `${Math.round(value.rate * 100)}%`);
-const share = (value) => (value === null ? '—' : `${Math.round(value * 100)}%`);
+// Already escaped for SVG text. A small share is not shown as 0%, which would read as never.
+const share = (value) => (value === null ? '—' : value > 0 && value < 0.01 ? '&lt;1%' : `${Math.round(value * 100)}%`);
 const per10 = (value, na) => (value === null ? na : value.per10Turns === null ? '—' : String(value.per10Turns));
 
 const STYLE = `<defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>`;
