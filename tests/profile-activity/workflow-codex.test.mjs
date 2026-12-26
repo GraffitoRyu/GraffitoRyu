@@ -37,7 +37,7 @@ test('maps collaboration calls, goals and PR creation', () => {
     item('t1', command('gh pr create --fill', 0, { aggregated_output: 'https://github.com/o/r/pull/7\n' })),
   ];
   const [turn] = parseCodexSession(lines).turns;
-  assert.deepEqual(turn.events.map((event) => event.kind), ['delegate', 'plan', 'pr']);
+  assert.deepEqual(turn.events.map((event) => event.kind), ['plan', 'pr']);
   assert.deepEqual(turn.prs, ['o/r#7']);
 });
 
@@ -129,14 +129,13 @@ test('v5: Codex browser automation, thread hand-offs and web search', () => {
     item('t1', { type: 'Extension', kind: 'web.search' }),
   ];
   const [turn] = parseCodexSession(lines).turns;
-  assert.deepEqual(turn.events.map((event) => event.kind), ['localPreview', 'browser', 'delegate', 'read']);
+  assert.deepEqual(turn.events.map((event) => event.kind), ['localPreview', 'browser', 'read']);
 });
 
-test('v11: document-only file changes are not edits; a successful commit is recorded last', () => {
+test('v11: document-only file changes are not edits', () => {
   const kinds = (...items) => parseCodexSession([meta(), started('t1'), ...items.map((value) => item('t1', value))]).turns[0].events.map((event) => event.kind);
   const change = (...files) => ({ type: 'FileChange', changes: Object.fromEntries(files.map((file) => [file, { type: 'add', content: 'a' }])) });
   assert.deepEqual(kinds(change('docs/문의.md')), []);
   assert.deepEqual(kinds(change('docs/문의.md', 'src/a.ts')), ['edit']);
-  assert.deepEqual(kinds(command('git commit -m x', 0, { aggregated_output: '[husky] ok' })), ['verify:typeLint', 'commit']);
-  assert.deepEqual(kinds(command('git commit -m x', 1)), []);
+  assert.deepEqual(kinds(command('git commit -m x', 0, { aggregated_output: '[husky] ok' })), ['verify:typeLint']);
 });

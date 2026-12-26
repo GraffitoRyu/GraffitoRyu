@@ -3,10 +3,12 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { addDays, parseDate } from './contract.mjs';
 import { RULES_VERSION, VERIFY_KINDS } from './workflow-classify.mjs';
+import { OUTCOMES } from './workflow-closed.mjs';
 import { DEVICE_SLOT, parseDeviceSummary } from './workflow-contract.mjs';
 
 const COUNT_GROUPS = {
-  turns: ['total', 'change', 'contextFirst', 'planned', 'skillGuided', 'delegated', 'verifiedBeforeDone'],
+  turns: ['total', 'change', 'contextFirst', 'planned', 'skillGuided'],
+  handoffs: ['made', 'checked'],
   verify: VERIFY_KINDS,
   decide: ['asks', 'interventions'],
   lines: ['added', 'removed'],
@@ -54,10 +56,32 @@ function emptyMerged() {
   };
 }
 
+// One issue is one task, however often and on however many devices it was closed: its latest close decides, and on the
+// same day the worse result does. A device that saw no edit only knows the issue was closed, so any judged result wins.
+const SEVERITY = ['noProductChange', 'passed', 'knownFailures', 'unchecked', 'failed'];
+function mergeClosed(summaries) {
+  const byIssue = new Map();
+  const wins = (next, current) => {
+    const judged = (task) => task.outcome !== 'noProductChange';
+    if (judged(next) !== judged(current)) return judged(next);
+    if (next.date !== current.date) return next.date > current.date;
+    return SEVERITY.indexOf(next.outcome) > SEVERITY.indexOf(current.outcome);
+  };
+  for (const { date, closed } of summaries) {
+    for (const task of closed) {
+      const next = { ...task, date };
+      const current = byIssue.get(task.id);
+      if (!current || wins(next, current)) byIssue.set(task.id, next);
+    }
+  }
+  const tasks = [...byIssue.values()];
+  return { ...Object.fromEntries(OUTCOMES.map((outcome) => [outcome, tasks.filter((task) => task.outcome === outcome).length])), built: tasks.filter((task) => task.built).length };
+}
+
 // Devices never share a session unless a log was copied between them. If two devices report overlapping
 // sessions for the same date and source, their counts cannot be separated, so the larger value of each count
 // is kept instead of the sum, and the overlap is reported.
-export function mergeSummaries(summaries, { window, expectedDevices = [], staleAfterDays = 2 }) {
+export function mergeSummaries(summaries, { window, expectedDevices = [] }) {
   const byKey = new Map();
   for (const summary of summaries) {
     for (const [source, data] of Object.entries(summary.sources)) {
@@ -85,12 +109,12 @@ export function mergeSummaries(summaries, { window, expectedDevices = [], staleA
     merged[date][source] = { ...target, sessions: target.sessions.size, prs: [...target.prs].sort() };
   }
 
-  // Coverage: every expected device must have reported each of the most recent days.
+  // Coverage: every expected device must have reported every day of the window. Idle days are reported as empty, so a
+  // missing day was withheld, not yet collected, or collected under older rules.
   const reported = new Set(summaries.map((summary) => `${summary.deviceSlot}\0${summary.date}`));
   let coverage = 'complete';
-  for (let offset = 0; offset < staleAfterDays; offset += 1) {
-    const date = addDays(window.to, -offset);
+  for (let date = window.from; date <= window.to; date = addDays(date, 1)) {
     if (expectedDevices.some((slot) => !reported.has(`${slot}\0${date}`))) coverage = 'partial';
   }
-  return { merged, coverage, overlaps };
+  return { merged, closed: mergeClosed(summaries), coverage, overlaps };
 }

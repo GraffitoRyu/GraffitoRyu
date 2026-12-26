@@ -51,6 +51,10 @@ node scripts/profile-activity/install-collector.mjs --config /private/path/devic
 
 The installer copies the runtime from the exact commit, stores the device config and a private HMAC key in the state directory, and registers a daily 08:00 LaunchAgent. The collector stops when more than `maxUnknownRatio` of the log records have an unknown type. After checking a new record type, add it to `KNOWN_TYPES` and bump `PARSER_VERSION`, which rebuilds only the parse cache. Bump `RULES_VERSION` only when the metric rules change: it collects the whole 30 days again and lowers days whose logs are already gone.
 
+A closed task whose check result cannot be read is a collector fault, not a value. The collector uploads the other days, withholds that day, and exits with status 1; the next run collects again from the withheld day. The dashboard shows partial data until every expected device has reported every day of the window.
+
+The installer creates a random HMAC key when none exists. An issue closed on two devices is counted once only when both devices hold the same key, so copy the key file privately to the second device before installing there. Never print it or commit it. Changing a key changes every hash, so collect the whole window again on that device.
+
 Each device has its own `deviceSlot`; the publisher lists the slots it expects in `workflow.expectedDevices`.
 
 ## Recovery

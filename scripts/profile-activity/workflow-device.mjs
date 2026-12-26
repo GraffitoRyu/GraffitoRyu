@@ -3,7 +3,7 @@
 //   node workflow-device.mjs run --config <device-config.json> [--dry-run] [--as-of YYYY-MM-DD]
 import { readFile } from 'node:fs/promises';
 import { latestCompleteKstDate, parseDate, stableJson } from './contract.mjs';
-import { collectDevice, collectionWindow, parseDeviceConfig, readCollectorState, readHmacKey, writeCollectorState } from './workflow-collect.mjs';
+import { collectDevice, collectionWindow, parseDeviceConfig, readCollectorState, readHmacKey, settledDate, writeCollectorState } from './workflow-collect.mjs';
 import { uploadSummaries } from './workflow-upload.mjs';
 
 function argumentsFor(argv) {
@@ -23,7 +23,9 @@ async function main() {
   const window = collectionWindow({ asOfDate, state, backfillDays: config.backfillDays, recomputeDays: config.recomputeDays });
   const { summaries, stats } = await collectDevice(config, hmacKey, window);
   const upload = await uploadSummaries(config.dataRepo, config.deviceSlot, summaries, { dryRun: args.dryRun });
-  if (!args.dryRun) await writeCollectorState(config.stateDir, asOfDate);
+  if (!args.dryRun) await writeCollectorState(config.stateDir, settledDate(asOfDate, stats.withheld));
+  // A withheld day is a failed run for that day: the numbers of the other days are uploaded, and the exit code says so.
+  if (stats.withheld.length > 0) process.exitCode = 1;
   process.stdout.write(stableJson({ at: new Date().toISOString(), status: upload.status, window, changed: upload.changed.length, ...stats }));
 }
 

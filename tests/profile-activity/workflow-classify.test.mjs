@@ -47,7 +47,6 @@ test('classifyClaudeTool maps tools to event kinds', () => {
   assert.deepEqual(classifyClaudeTool('Edit', {}), ['edit']);
   assert.deepEqual(classifyClaudeTool('Bash', { command: 'pnpm test' }), ['verify:test']);
   assert.deepEqual(classifyClaudeTool('ExitPlanMode', {}), ['plan', 'ask']);
-  assert.deepEqual(classifyClaudeTool('Agent', {}), ['delegate']);
   assert.deepEqual(classifyClaudeTool('AskUserQuestion', {}), ['ask']);
   assert.deepEqual(classifyClaudeTool('mcp__Claude_Browser__navigate', { url: 'http://localhost:5173/' }), ['localPreview']);
   assert.deepEqual(classifyClaudeTool('mcp__Claude_Browser__navigate', { url: 'https://example.com/' }), ['browser']);
@@ -58,7 +57,6 @@ test('classifyClaudeTool maps tools to event kinds', () => {
 });
 
 test('classifyCodexFunction maps collaboration tools', () => {
-  assert.deepEqual(classifyCodexFunction('spawn_agent'), ['delegate']);
   assert.deepEqual(classifyCodexFunction('request_user_input'), ['ask']);
   assert.deepEqual(classifyCodexFunction('wait'), []);
 });
@@ -103,12 +101,11 @@ test('v5: script writes are edits; repo check scripts, prettier by path and play
   assert.ok(classifyCommand("python3 - <<'PY'\nfrom pathlib import Path\np=Path('src/a.ts'); s=p.read_text(); assert 'x' in s; p.write_text(s.replace('x','y'))\nPY").includes('edit'));
   assert.ok(!classifyCommand("python3 - <<'PY'\nfrom pathlib import Path\nassert Path('x').exists()\nPY").includes('edit'));
   assert.deepEqual(classifyCommand('pnpm run check:pre-push'), ['verify:typeLint']);
+  assert.deepEqual(classifyCommand('pnpm run check'), ['verify:typeLint', 'verify:build'], 'v12: the full check script also builds');
   assert.deepEqual(classifyCommand('pnpm format:check'), ['verify:typeLint']);
   assert.ok(classifyCommand('node node_modules/prettier/bin/prettier.cjs --check src').includes('verify:typeLint'));
   assert.ok(!classifyCommand('node node_modules/prettier/bin/prettier.cjs --write src').includes('verify:typeLint'));
   assert.deepEqual(classifyCommand('npx playwright screenshot http://localhost:3000 out.png'), ['verify:runtime']);
-  assert.deepEqual(classifyCodexFunction('followup_task'), ['delegate']);
-  assert.deepEqual(classifyClaudeTool('SendMessage', {}), ['delegate']);
 });
 
 test('v6: shell comparisons and record writes are not edits; scratch folders are not the deliverable', async () => {
@@ -172,7 +169,7 @@ test('v9: checks count where they run; record and git-state asserts are not test
 });
 
 test('v10: plan skills and issue reads', () => {
-  assert.equal(isPlanSkill('uniai-issue-workflow'), true);
+  assert.equal(isPlanSkill('team-issue-workflow'), true);
   assert.equal(isPlanSkill('superpowers:writing-plans'), true);
   assert.equal(isPlanSkill('review'), false);
   assert.equal(isPlanSkill('figma'), false);

@@ -1,6 +1,6 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, hookChecked, isCommitCommand, isDocPath, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, hookChecked, isDocPath, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
 
 const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
 const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
@@ -137,7 +137,6 @@ export function parseCodexSession(lines) {
         if (hookChecked(command, item.aggregated_output)) kinds.add('verify:typeLint');
         const ok = item.exit_code === 0;
         for (const kind of kinds) turn.events.push(kind.startsWith('verify:') ? { kind, at, ok } : { kind, at });
-        if (ok && isCommitCommand(command)) turn.events.push({ kind: 'commit', at });
         if (kinds.has('pr')) turn.prs.push(...extractPrRefs(item.aggregated_output));
       } else if (item.type === 'FileChange') {
         const changed = Object.keys(item.changes ?? {});
@@ -152,12 +151,8 @@ export function parseCodexSession(lines) {
         if (isPlanProposal(itemText(item))) turn.events.push({ kind: 'planProposal', at });
       } else if (item.type === 'McpToolCall' && (PLAN_APP_TOOLS.has(item.tool) || isIssueRead(item.tool))) {
         turn.events.push({ kind: 'plan', at });
-      } else if (item.type === 'McpToolCall' && item.server === 'codex_app' && /^(?:create_thread|send_message_to_thread)$/.test(item.tool)) {
-        turn.events.push({ kind: 'delegate', at });
       } else if (item.type === 'Extension' && item.kind === 'web.search') {
         turn.events.push({ kind: 'read', at });
-      } else if (item.type === 'SubAgentActivity' && item.kind === 'started') {
-        turn.events.push({ kind: 'delegate', at });
       }
       continue;
     }

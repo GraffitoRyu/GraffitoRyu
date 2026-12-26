@@ -14,10 +14,11 @@ const A = 'd-aaaaaaaa';
 const B = 'd-bbbbbbbb';
 const hash = (n) => n.toString(16).padStart(24, '0');
 
-function source({ sessions = [hash(1)], total = 10, change = 5, contextFirst = 5, verified = 4, asks = 1, prs = [], usage = { input: 100, cacheRead: 90, output: 10 } } = {}) {
+function source({ sessions = [hash(1)], total = 10, change = 5, contextFirst = 5, asks = 1, prs = [], usage = { input: 100, cacheRead: 90, output: 10 } } = {}) {
   return {
     sessions,
-    turns: { total, change, contextFirst, planned: 1, skillGuided: 1, delegated: 2, verifiedBeforeDone: verified },
+    turns: { total, change, contextFirst, planned: 1, skillGuided: 1 },
+    handoffs: { made: 2, checked: 1 },
     verify: { test: 3, typeLint: 2, build: 0, runtime: 1, review: 1 },
     decide: { asks, interventions: 1 },
     lines: { added: 10, removed: 2 },
@@ -27,7 +28,8 @@ function source({ sessions = [hash(1)], total = 10, change = 5, contextFirst = 5
   };
 }
 
-const summary = (slot, date, sources = {}) => ({ schemaVersion: 1, deviceSlot: slot, date, rulesVersion: RULES_VERSION, sources });
+const summary = (slot, date, sources = {}, closed = []) => ({ schemaVersion: 2, deviceSlot: slot, date, rulesVersion: RULES_VERSION, sources, closed });
+const task = (n, outcome = 'passed', built = false) => ({ id: hash(n), outcome, built });
 
 async function dataRepo(entries) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'workflow-data-'));
@@ -59,11 +61,25 @@ test('mergeSummaries sums distinct devices and keeps the max when sessions overl
   assert.equal(overlapping.overlaps, 1);
 });
 
-test('mergeSummaries marks coverage partial when an expected device misses a recent day', () => {
-  const complete = mergeSummaries([summary(A, '2026-12-05'), summary(A, '2026-12-04'), summary(B, '2026-12-05'), summary(B, '2026-12-04')], { window, expectedDevices: [A, B] });
-  assert.equal(complete.coverage, 'complete');
-  const partial = mergeSummaries([summary(A, '2026-12-05'), summary(A, '2026-12-04'), summary(B, '2026-12-04')], { window, expectedDevices: [A, B] });
-  assert.equal(partial.coverage, 'partial');
+test('mergeSummaries marks coverage partial when an expected device misses any day of the window', () => {
+  const short = { from: '2026-12-03', to: '2026-12-05' };
+  const all = ['2026-12-03', '2026-12-04', '2026-12-05'].flatMap((date) => [summary(A, date), summary(B, date)]);
+  assert.equal(mergeSummaries(all, { window: short, expectedDevices: [A, B] }).coverage, 'complete');
+  assert.equal(mergeSummaries(all.slice(1), { window: short, expectedDevices: [A, B] }).coverage, 'partial', 'a withheld day is not counted as zero');
+});
+
+test('mergeSummaries counts an issue once, by its latest close; the worse result wins on the same day', () => {
+  const { closed } = mergeSummaries([
+    summary(A, '2026-12-03', {}, [task(1, 'failed'), task(2)]),
+    summary(A, '2026-12-05', {}, [task(1, 'passed', true)]),
+    summary(B, '2026-12-03', {}, [task(2, 'knownFailures'), task(3, 'noProductChange')]),
+  ], { window });
+  assert.deepEqual(closed, { passed: 1, knownFailures: 1, failed: 0, unchecked: 0, noProductChange: 1, built: 1 });
+});
+
+test('mergeSummaries prefers a judged task over one whose work was on another device', () => {
+  const { closed } = mergeSummaries([summary(A, '2026-12-05', {}, [task(1, 'noProductChange')]), summary(B, '2026-12-05', {}, [task(1, 'passed')])], { window });
+  assert.deepEqual([closed.passed, closed.noProductChange], [1, 0]);
 });
 
 function fakeClient(pulls, commits = []) {
@@ -127,7 +143,7 @@ test('buildWorkflowMetrics produces a valid public document from two devices', a
   for (let index = 0; index < 30; index += 1) {
     const date = addDays(window.from, index);
     entries.push(summary(A, date, index % 2 ? { codex: source({ sessions: [hash(index)] }) } : {}));
-    entries.push(summary(B, date, { 'claude-code': source({ sessions: [hash(100 + index)], prs: index === 3 ? ['GraffitoRyu/x#3'] : [] }) }));
+    entries.push(summary(B, date, { 'claude-code': source({ sessions: [hash(100 + index)], prs: index === 3 ? ['GraffitoRyu/x#3'] : [] }) }, [task(1000 + index, index < 20 ? 'passed' : 'knownFailures', index < 2)]));
   }
   const dataDir = await dataRepo(entries);
   const stateDir = await mkdtemp(path.join(os.tmpdir(), 'workflow-state-'));
@@ -136,7 +152,9 @@ test('buildWorkflowMetrics produces a valid public document from two devices', a
   assert.equal(diagnostics.devices, 2);
   assert.equal(metrics.coverage, 'complete');
   assert.equal(metrics.summary.turns, 450);
-  assert.deepEqual(metrics.summary.verifiedBeforeDone, { rate: 0.8, n: 225 });
+  assert.deepEqual(metrics.closedTasks, { passed: 20, knownFailures: 10, failed: 0, unchecked: 0, noProductChange: 0, built: 2 });
+  assert.deepEqual(metrics.summary.handoffs, { made: 90, checked: 45 });
+  assert.deepEqual(metrics.bySource.codex.handoffs, { made: 30, checked: 15 });
   assert.deepEqual(metrics.summary.decisionPoints, { per10Turns: 1, n: 450, sources: ['claude-code', 'codex'] });
   assert.deepEqual(metrics.bySource.codex.decisionPoints, { per10Turns: 1, n: 150 });
   assert.deepEqual(metrics.summary.agentPrs, { merged: 1, closed: 0, open: 0 });
@@ -144,7 +162,7 @@ test('buildWorkflowMetrics produces a valid public document from two devices', a
   assert.equal(metrics.summary.medianLeadTimeHours, null, 'lead time needs at least 3 merged PRs');
   assert.equal(metrics.days.length, 30);
   const text = JSON.stringify(metrics);
-  for (const forbidden of ['GraffitoRyu', A, B, hash(1)]) assert.equal(text.includes(forbidden), false, forbidden);
+  for (const forbidden of ['GraffitoRyu', A, B, hash(1), hash(1000)]) assert.equal(text.includes(forbidden), false, forbidden);
   assert.deepEqual(parsePublicWorkflow(JSON.parse(text)), metrics);
 });
 
@@ -157,14 +175,19 @@ test('buildWorkflowMetrics marks coverage partial when a PR outcome cannot be re
 });
 
 test('parsePublicWorkflow rejects extra fields and inconsistent rates', async () => {
-  const dataDir = await dataRepo([summary(A, window.to, { codex: source({ total: 30, change: 25, contextFirst: 25, verified: 20 }) })]);
+  const dataDir = await dataRepo([summary(A, window.to, { codex: source({ total: 30, change: 25, contextFirst: 25 }) })]);
   const stateDir = await mkdtemp(path.join(os.tmpdir(), 'workflow-state-'));
   const { metrics } = await buildWorkflowMetrics({ dataDir, stateDir, asOfDate: window.to, expectedDevices: [], outcomes: false });
   assert.throws(() => parsePublicWorkflow({ ...metrics, deviceCount: 2 }), /keys/);
   const hidden = structuredClone(metrics);
-  hidden.summary.verifiedBeforeDone = { rate: 0.5, n: 3 };
+  hidden.summary.contextFirst = { rate: 0.5, n: 3 };
   assert.throws(() => parsePublicWorkflow(hidden), /null exactly/);
   const usage = structuredClone(metrics);
   usage.bySource.codex.usage.source = 'guess';
   assert.throws(() => parsePublicWorkflow(usage), /usage source/);
+  const tasks = structuredClone(metrics);
+  tasks.closedTasks.built = 1;
+  assert.throws(() => parsePublicWorkflow(tasks), /built/, 'more builds than changed tasks');
+  tasks.closedTasks = { ...metrics.closedTasks, unread: 1 };
+  assert.throws(() => parsePublicWorkflow(tasks), /keys/);
 });

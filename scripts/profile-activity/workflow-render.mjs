@@ -16,7 +16,7 @@ const pct = (value) => (value?.rate === null || value?.rate === undefined ? '—
 const share = (value) => (value === null ? '—' : value > 0 && value < 0.01 ? '&lt;1%' : `${Math.round(value * 100)}%`);
 const per10 = (value, na) => (value === null ? na : value.per10Turns === null ? '—' : String(value.per10Turns));
 
-const STYLE = `<defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>`;
+const STYLE = `<defs><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#1f2328}.grid,.divider{stroke:#d0d7de}.stage{fill:#f6f8fa;stroke:#d0d7de}.arrow{stroke:#8c959f;fill:none;stroke-width:1.25}.accent{fill:#0969da}.track{fill:#eaeef2}.bar-empty{fill:#8c959f;fill-opacity:.35}.mix-test{fill:#0969da}.mix-typeLint{fill:#54aeff}.mix-build{fill:#8250df}.mix-runtime{fill:#1a7f37}.mix-review{fill:#bf3989}.out-passed{fill:#0969da}.out-knownFailures{fill:#bf8700}.out-failed{fill:#cf222e}.out-unchecked{fill:#8c959f}.src-codex{fill:#0969da}.src-claude-code{fill:#bc4c00}.muted{fill:#59636e}@media(prefers-color-scheme:dark){text{fill:#e6edf3}.grid,.divider{stroke:#30363d}.stage{fill:#161b22;stroke:#30363d}.arrow{stroke:#8b949e}.accent{fill:#58a6ff}.track{fill:#21262d}.bar-empty{fill:#8b949e;fill-opacity:.35}.mix-test{fill:#58a6ff}.mix-typeLint{fill:#a5d6ff}.mix-build{fill:#a371f7}.mix-runtime{fill:#3fb950}.mix-review{fill:#db61a2}.out-passed{fill:#388bfd}.out-knownFailures{fill:#c69026}.out-failed{fill:#da3633}.out-unchecked{fill:#8b949e}.src-codex{fill:#58a6ff}.src-claude-code{fill:#f0883e}.muted{fill:#9198a1}}</style></defs>`;
 
 const COPY = {
   en: {
@@ -24,7 +24,9 @@ const COPY = {
     sources: { codex: 'Codex', 'claude-code': 'Claude Code' },
     summary: {
       title: 'Agent workflow summary',
-      verified: 'Verified before done',
+      closed: 'Closed after checks passed',
+      outcomes: { passed: 'All passed', knownFailures: 'Known failures', failed: 'Failed', unchecked: 'Unchecked' },
+      built: 'Build passed too',
       prs: 'Merged agent PRs',
       prsEmpty: 'no PRs in scope yet',
       prsSub: (m) => `merge rate ${pct(m.summary.mergeRate)}`,
@@ -36,7 +38,7 @@ const COPY = {
     stages: {
       title: 'Plan, execute, verify and decide stages',
       plan: 'Plan', execute: 'Execute', verify: 'Verify', decide: 'Decide',
-      contextFirst: 'Context first', planned: 'Planned', skillGuided: 'Skill-guided', delegated: 'Delegated', changeTurns: 'Change turns',
+      contextFirst: 'Context first', planned: 'Planned', skillGuided: 'Skill-guided', handoffs: 'Handed off', handoffsChecked: 'In passed tasks', changeTurns: 'Change turns',
       asks: 'Asks / 10 turns', interventions: 'Interventions',
       checks: (n) => `${n} checks`,
       mix: { test: 'Test', typeLint: 'Lint', build: 'Build', runtime: 'Run', review: 'Review' },
@@ -48,7 +50,9 @@ const COPY = {
     sources: { codex: 'Codex', 'claude-code': 'Claude Code' },
     summary: {
       title: '에이전트 워크플로 요약',
-      verified: '완료 전 검증률',
+      closed: '검사 통과 뒤 닫은 작업',
+      outcomes: { passed: '모두 통과', knownFailures: '기존 실패 있음', failed: '실패', unchecked: '검사 안 함' },
+      built: '빌드까지 통과',
       prs: '병합된 에이전트 PR',
       prsEmpty: '집계 범위의 PR 없음',
       prsSub: (m) => `병합률 ${pct(m.summary.mergeRate)}`,
@@ -60,7 +64,7 @@ const COPY = {
     stages: {
       title: '계획·실행·검증·판단 단계',
       plan: '계획', execute: '실행', verify: '검증', decide: '판단',
-      contextFirst: '맥락 먼저', planned: '계획 수립', skillGuided: '스킬 기반', delegated: '위임', changeTurns: '변경 턴',
+      contextFirst: '맥락 먼저', planned: '계획 수립', skillGuided: '스킬 기반', handoffs: '맡긴 일', handoffsChecked: '통과한 작업의 것', changeTurns: '변경 턴',
       asks: '10턴당 질문', interventions: '개입',
       checks: (n) => `검증 ${n}회`,
       mix: { test: '테스트', typeLint: '린트', build: '빌드', runtime: '실행', review: '리뷰' },
@@ -80,17 +84,44 @@ ${body}
 
 const dot = (source, cx, cy) => `<circle class="src-${source}" cx="${cx}" cy="${cy}" r="3.5"/>`;
 
-function summarySvg(m, c, mode) {
+// Closed tasks by outcome. Tasks without a product change have nothing to check and stay out of the total.
+const OUTCOME_ORDER = ['passed', 'knownFailures', 'failed', 'unchecked'];
+export function closedCounts(m) {
+  const changed = OUTCOME_ORDER.reduce((sum, key) => sum + m.closedTasks[key], 0);
+  return { changed, checked: m.closedTasks.passed + m.closedTasks.knownFailures };
+}
+
+const closedNumber = (m, y) => {
+  const { changed, checked } = closedCounts(m);
+  return `<text x="0" y="${y}" font-size="46" font-weight="650" class="accent">${checked}<tspan class="muted" font-size="22" font-weight="600"> / ${changed}</tspan></text>`;
+};
+
+function outcomeBar(m, y, width) {
+  const { changed } = closedCounts(m);
+  const present = OUTCOME_ORDER.filter((key) => m.closedTasks[key] > 0);
+  if (changed === 0) return `<rect class="track" x="0" y="${y}" width="${width}" height="8" rx="3"/>`;
+  const gap = 2;
+  const minimum = 4; // one task among hundreds must still be visible
+  const room = width - gap * (present.length - 1) - minimum * present.length;
+  let x = 0;
+  return present.map((key) => {
+    const w = minimum + (room * m.closedTasks[key]) / changed;
+    const rect = `<rect class="out-${key}" x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="8" rx="2"/>`;
+    x += w + gap;
+    return rect;
+  }).join('');
+}
+
+const outcomeItem = (m, s, key, x, y) => `<rect class="out-${key}" x="${x}" y="${y - 8}" width="8" height="8" rx="1.5"/><text x="${x + 12}" y="${y}" font-size="11"><tspan opacity=".8">${escapeXml(s.outcomes[key])}</tspan><tspan font-weight="600" dx="4">${m.closedTasks[key]}</tspan></text>`;
+
+function summarySvg(m, c) {
   const s = c.summary;
   const parts = [];
-  parts.push(`<text x="0" y="18" font-size="12" opacity=".68">${escapeXml(s.verified)}</text>`);
-  parts.push(`<text x="0" y="68" font-size="46" font-weight="650" class="accent">${pct(m.summary.verifiedBeforeDone)}</text>`);
-  if (mode === 'by-source') {
-    [['codex', 138], ['claude-code', 250]].forEach(([source, x]) => {
-      parts.push(`${dot(source, x, 48)}<text x="${x + 9}" y="52" font-size="10.5" opacity=".68">${c.sources[source]}</text>`);
-      parts.push(`<text x="${x + 9}" y="70" font-size="16" font-weight="600">${pct(m.bySource[source].verifiedBeforeDone)}</text>`);
-    });
-  }
+  parts.push(`<text x="0" y="18" font-size="12" opacity=".68">${escapeXml(s.closed)}</text>`);
+  parts.push(closedNumber(m, 64));
+  parts.push(`<text x="258" y="46" font-size="10.5" opacity=".68">${escapeXml(s.built)}</text><text x="258" y="64" font-size="16" font-weight="600">${m.closedTasks.built}</text>`);
+  parts.push(outcomeBar(m, 80, 372));
+  [0, 102, 224, 300].forEach((x, index) => parts.push(outcomeItem(m, s, OUTCOME_ORDER[index], x, 108)));
   const prs = m.summary.agentPrs;
   const hasPrs = prs.merged + prs.closed + prs.open > 0;
   const kpis = [
@@ -100,12 +131,12 @@ function summarySvg(m, c, mode) {
   ];
   kpis.forEach(([label, value, sub], index) => {
     const x = 404 + index * 150;
-    parts.push(`<line class="divider" x1="${x}" y1="6" x2="${x}" y2="86" opacity=".55"/>`);
+    parts.push(`<line class="divider" x1="${x}" y1="6" x2="${x}" y2="110" opacity=".55"/>`);
     parts.push(`<text x="${x + 16}" y="18" font-size="12" opacity=".68">${escapeXml(label)}</text>`);
     parts.push(`<text x="${x + 16}" y="54" font-size="25" font-weight="650">${escapeXml(value)}</text>`);
     parts.push(`<text x="${x + 16}" y="76" font-size="10.5" opacity=".58">${escapeXml(sub)}</text>`);
   });
-  return frame(W, 88, s.title, parts.join('\n'));
+  return frame(W, 114, s.title, parts.join('\n'));
 }
 
 function stagesSvg(m, c, mode) {
@@ -134,8 +165,9 @@ function stagesSvg(m, c, mode) {
     [t.plan, (x) => row(t.contextFirst, [pct(s.contextFirst), pct(src.codex.contextFirst), pct(src['claude-code'].contextFirst)], x, r1)
       + row(t.planned, [pct(s.planned), pct(src.codex.planned), pct(src['claude-code'].planned)], x, r2)
       + row(t.skillGuided, [pct(s.skillGuided), pct(src.codex.skillGuided), pct(src['claude-code'].skillGuided)], x, r3)],
-    [t.execute, (x) => row(t.delegated, [pct(s.delegated), pct(src.codex.delegated), pct(src['claude-code'].delegated)], x, r1)
-      + row(t.changeTurns, [String(s.changeTurns), String(src.codex.changeTurns), String(src['claude-code'].changeTurns)], x, r2)],
+    [t.execute, (x) => row(t.handoffs, [String(s.handoffs.made), String(src.codex.handoffs.made), String(src['claude-code'].handoffs.made)], x, r1)
+      + row(t.handoffsChecked, [String(s.handoffs.checked), String(src.codex.handoffs.checked), String(src['claude-code'].handoffs.checked)], x, r2)
+      + row(t.changeTurns, [String(s.changeTurns), String(src.codex.changeTurns), String(src['claude-code'].changeTurns)], x, r3)],
     [t.verify, (x) => {
       const mix = m.verifyMix;
       const kinds = ['test', 'typeLint', 'build', 'runtime', 'review'];
@@ -262,7 +294,7 @@ function stageRows(m, c) {
   const count = (value) => String(value);
   return [
     [t.plan, [[t.contextFirst, triple('contextFirst', pct)], [t.planned, triple('planned', pct)], [t.skillGuided, triple('skillGuided', pct)]]],
-    [t.execute, [[t.delegated, triple('delegated', pct)], [t.changeTurns, triple('changeTurns', count)]]],
+    [t.execute, [[t.handoffs, triple('handoffs', (value) => String(value.made))], [t.handoffsChecked, triple('handoffs', (value) => String(value.checked))], [t.changeTurns, triple('changeTurns', count)]]],
     [t.verify, null],
     [t.decide, [[t.asks, triple('decisionPoints', asks)], [t.interventions, triple('interventions', count)]]],
   ];
@@ -286,18 +318,12 @@ function verifyMix(m, c, x, y, width, clipId) {
   return `<clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${width}" height="10" rx="3"/></clipPath><rect class="track" x="${x}" y="${y}" width="${width}" height="10" rx="3"/><g clip-path="url(#${clipId})">${segments}</g>${legend}`;
 }
 
-function summaryNarrow(m, c, mode) {
+function summaryNarrow(m, c) {
   const s = c.summary;
-  const parts = [`<text x="0" y="16" font-size="12" opacity=".68">${escapeXml(s.verified)}</text>`,
-    `<text x="0" y="62" font-size="46" font-weight="650" class="accent">${pct(m.summary.verifiedBeforeDone)}</text>`];
-  let y = 74;
-  if (mode === 'by-source') {
-    [['codex', 0], ['claude-code', 132]].forEach(([source, x]) => {
-      parts.push(`${dot(source, x + 3.5, y + 6)}<text x="${x + 12}" y="${y + 10}" font-size="10.5" opacity=".68">${c.sources[source]}</text>`);
-      parts.push(`<text x="${x + 12}" y="${y + 29}" font-size="16" font-weight="600">${pct(m.bySource[source].verifiedBeforeDone)}</text>`);
-    });
-    y += 40;
-  }
+  const parts = [`<text x="0" y="16" font-size="12" opacity=".68">${escapeXml(s.closed)}</text>`, closedNumber(m, 62), outcomeBar(m, 76, N)];
+  OUTCOME_ORDER.forEach((key, index) => parts.push(outcomeItem(m, s, key, (index % 2) * 132, 104 + Math.floor(index / 2) * 20)));
+  parts.push(`<text x="0" y="146" font-size="11"><tspan opacity=".68">${escapeXml(s.built)}</tspan><tspan font-weight="600" dx="4">${m.closedTasks.built}</tspan></text>`);
+  let y = 146;
   const prs = m.summary.agentPrs;
   const hasPrs = prs.merged + prs.closed + prs.open > 0;
   const kpis = [
@@ -321,8 +347,8 @@ function stagesNarrow(m, c, mode) {
   const parts = [];
   let y = 0;
   if (mode === 'by-source') {
-    parts.push(`${dot('codex', N - 136, 8)}<text x="${N - 127}" y="12" font-size="10.5" opacity=".8">${c.sources.codex}</text>`);
-    parts.push(`${dot('claude-code', N - 72, 8)}<text x="${N - 63}" y="12" font-size="10.5" opacity=".8">${c.sources['claude-code']}</text>`);
+    parts.push(`${dot('codex', N - 141, 8)}<text x="${N - 132}" y="12" font-size="10.5" opacity=".8">${c.sources.codex}</text>`);
+    parts.push(`${dot('claude-code', N - 77, 8)}<text x="${N - 68}" y="12" font-size="10.5" opacity=".8">${c.sources['claude-code']}</text>`);
     y = 24;
   }
   const cardH = 122;
@@ -368,6 +394,6 @@ export function renderSectionSvgs(input, { locale = 'en', mode = 'by-source', va
   if (!['wide', 'narrow'].includes(variant)) throw new Error('unsupported variant');
   const m = parsePublicWorkflow(input);
   const c = COPY[locale];
-  if (variant === 'narrow') return { summary: summaryNarrow(m, c, mode), stages: stagesNarrow(m, c, mode), daily: dailyNarrow(m, c) };
-  return { summary: summarySvg(m, c, mode), stages: stagesSvg(m, c, mode), daily: dailySvg(m, c) };
+  if (variant === 'narrow') return { summary: summaryNarrow(m, c), stages: stagesNarrow(m, c, mode), daily: dailyNarrow(m, c) };
+  return { summary: summarySvg(m, c), stages: stagesSvg(m, c, mode), daily: dailySvg(m, c) };
 }

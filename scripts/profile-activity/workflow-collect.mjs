@@ -10,14 +10,17 @@ import { addDays, parseDate } from './contract.mjs';
 import { atomicWrite } from './storage.mjs';
 import { RULES_VERSION } from './workflow-classify.mjs';
 import { parseClaudeSession } from './workflow-claude-code.mjs';
+import { judgeClosedTasks, LOOKBACK_DAYS } from './workflow-closed.mjs';
 import { parseCodexSession } from './workflow-codex.mjs';
-import { DEVICE_SLOT, parseDeviceSummary } from './workflow-contract.mjs';
-import { attachSubagents, reduceSessions } from './workflow-reduce.mjs';
+import { DEVICE_SCHEMA, DEVICE_SLOT, parseDeviceSummary } from './workflow-contract.mjs';
+import { attachSubagents, emptyAggregate, reduceSessions } from './workflow-reduce.mjs';
+import { laneResolver, traceClaudeSession, traceCodexSession } from './workflow-trace.mjs';
 
 // Bump when an adapter reads records differently but the metric rules stay the same: only the parse cache is
 // rebuilt, and days already uploaded are not collected again.
-const PARSER_VERSION = 2;
+const PARSER_VERSION = 3;
 const ADAPTERS = { 'claude-code': parseClaudeSession, codex: parseCodexSession };
+const TRACERS = { 'claude-code': traceClaudeSession, codex: traceCodexSession };
 
 function exactKeys(value, expected, name) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`invalid ${name}`);
@@ -127,28 +130,37 @@ async function readLines(file) {
   return lines;
 }
 
-async function parseWithCache(file, source, info, cacheDir) {
+async function parseWithCache(file, source, info, cacheDir, laneFor) {
   const cacheFile = path.join(cacheDir, `${createHash('sha256').update(`${source}\0${file}`).digest('hex')}.json`);
   try {
     const cached = JSON.parse(await readFile(cacheFile, 'utf8'));
-    if (cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.rulesVersion === RULES_VERSION && cached.parserVersion === PARSER_VERSION) return { result: cached.result, cached: true };
+    if (cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.rulesVersion === RULES_VERSION && cached.parserVersion === PARSER_VERSION) return { result: cached.result, trace: cached.trace, cached: true };
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
   }
-  const result = ADAPTERS[source](await readLines(file));
-  await atomicWrite(cacheFile, JSON.stringify({ size: info.size, mtimeMs: info.mtimeMs, rulesVersion: RULES_VERSION, parserVersion: PARSER_VERSION, result }), cacheDir);
-  return { result, cached: false };
+  const lines = await readLines(file);
+  const result = ADAPTERS[source](lines);
+  const trace = TRACERS[source](lines, { laneFor });
+  await atomicWrite(cacheFile, JSON.stringify({ size: info.size, mtimeMs: info.mtimeMs, rulesVersion: RULES_VERSION, parserVersion: PARSER_VERSION, result, trace }), cacheDir);
+  return { result, trace, cached: false };
 }
 
 function kstMidnightMillis(date) {
   return Date.parse(`${date}T00:00:00+09:00`);
 }
 
-export async function collectDevice(config, hmacKey, window) {
+// The last day whose numbers are settled: a withheld day and everything after it is collected again next time.
+export function settledDate(asOfDate, withheld) {
+  return withheld.length > 0 ? addDays([...withheld].sort()[0], -1) : asOfDate;
+}
+
+export async function collectDevice(config, hmacKey, window, { laneFor = laneResolver() } = {}) {
   const cacheDir = path.join(config.stateDir, 'parse-cache');
   // A session can only contribute to dates on or before its last write; one day of margin covers clock skew.
-  const sinceMillis = kstMidnightMillis(window.from) - 24 * 3600 * 1000;
+  // The work behind a task closed inside the window may be older, so logs are read further back for it.
+  const sinceMillis = kstMidnightMillis(window.from) - (LOOKBACK_DAYS + 1) * 24 * 3600 * 1000;
   const sessions = [];
+  const traces = [];
   const parse = {};
   const stats = { files: 0, reparsed: 0 };
   for (const [source, roots] of Object.entries(config.roots)) {
@@ -157,12 +169,13 @@ export async function collectDevice(config, hmacKey, window) {
       for await (const file of walk(root)) {
         const info = await lstat(file);
         if (info.mtimeMs < sinceMillis) continue;
-        const { result, cached } = await parseWithCache(file, source, info, cacheDir);
+        const { result, trace, cached } = await parseWithCache(file, source, info, cacheDir, laneFor);
         stats.files += 1;
         if (!cached) stats.reparsed += 1;
         parse[source].totalRecords += result.parse.totalRecords;
         parse[source].unknownRecords += result.parse.unknownRecords;
         sessions.push(structuredClone(result));
+        traces.push(trace);
       }
     }
     const { totalRecords, unknownRecords } = parse[source];
@@ -170,18 +183,24 @@ export async function collectDevice(config, hmacKey, window) {
   }
   const subagents = attachSubagents(sessions);
   const daily = reduceSessions(sessions, { hmacKey, from: window.from, to: window.to });
+  const { days, unread } = judgeClosedTasks(traces, { hmacKey, from: window.from, to: window.to });
   const summaries = {};
   for (let date = window.from; date <= window.to; date = addDays(date, 1)) {
+    // A check result that could not be read is a collector fault: the day is withheld rather than published wrong.
+    if (unread[date]) continue;
+    const { tasks = [], handoffs = {} } = days[date] ?? {};
     const sources = {};
-    for (const [source, aggregate] of Object.entries(daily[date] ?? {})) {
+    for (const source of new Set([...Object.keys(daily[date] ?? {}), ...Object.keys(handoffs)])) {
+      const aggregate = daily[date]?.[source] ?? emptyAggregate();
       sources[source] = {
         ...aggregate,
+        handoffs: handoffs[source] ?? aggregate.handoffs,
         // Decision 2026-12-06: only PRs in allow-listed owners are kept (company repositories are on hold).
         prs: aggregate.prs.filter((ref) => config.prOwners.includes(ref.split('/')[0].toLowerCase())),
         parse: parse[source],
       };
     }
-    summaries[date] = parseDeviceSummary({ schemaVersion: 1, deviceSlot: config.deviceSlot, date, rulesVersion: RULES_VERSION, sources });
+    summaries[date] = parseDeviceSummary({ schemaVersion: DEVICE_SCHEMA, deviceSlot: config.deviceSlot, date, rulesVersion: RULES_VERSION, sources, closed: tasks });
   }
-  return { summaries, stats: { ...stats, subagentsAttached: subagents.attached, subagentsUnattached: subagents.unattached } };
+  return { summaries, stats: { ...stats, withheld: Object.keys(unread).sort(), subagentsAttached: subagents.attached, subagentsUnattached: subagents.unattached } };
 }

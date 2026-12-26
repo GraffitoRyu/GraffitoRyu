@@ -11,7 +11,8 @@ export function kstDate(timestamp) {
 export function emptyAggregate() {
   return {
     sessions: [],
-    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, skillGuided: 0, delegated: 0, verifiedBeforeDone: 0 },
+    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, skillGuided: 0 },
+    handoffs: { made: 0, checked: 0 },
     verify: Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0])),
     decide: { asks: 0, interventions: 0 },
     lines: { added: 0, removed: 0 },
@@ -20,51 +21,24 @@ export function emptyAggregate() {
   };
 }
 
-// Per-turn workflow facts. Browser actions count as runtime verification only after a local preview in the same turn.
+// Per-turn workflow facts. Whether the work passed its checks is judged per closed task (workflow-closed.mjs), not per turn.
 // carriedPlan: an earlier turn of the same session planned or proposed a plan, and this turn carries it out (v10: until the session ends).
-// previewOpen: a local preview opened earlier in the same session stays open, so later browser checks count (v7).
-// firstClose: what comes first in the turn, a check that ran or a commit. A review alone does not close earlier changes (v11).
-export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {}) {
+export function turnFacts(turn, { carriedPlan = false } = {}) {
   const verify = Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0]));
   let firstEdit = -1;
-  let lastEdit = -1;
   let firstRead = -1;
-  let lastVerify = -1;
-  let firstVerify = -1;
-  let lastCommit = -1;
-  let firstClose = null;
-  let localPreview = previewOpen;
   let asks = 0;
   let interventions = 0;
   let planned = false;
-  let delegated = false;
   let skill = false;
   turn.events.forEach(({ kind }, index) => {
-    if (kind === 'commit') {
-      lastCommit = index;
-      firstClose ??= 'commit';
-    } else if (kind === 'localPreview' || (kind === 'browser' && localPreview) || (kind.startsWith('verify:') && kind !== 'verify:review')) firstClose ??= 'check';
     if (kind === 'edit') {
       if (firstEdit < 0) firstEdit = index;
-      lastEdit = index;
     } else if (kind === 'read') {
       if (firstRead < 0) firstRead = index;
-    } else if (kind === 'localPreview') {
-      localPreview = true;
-      verify.runtime += 1;
-      lastVerify = index;
-      if (firstVerify < 0) firstVerify = index;
-    } else if (kind === 'browser') {
-      if (localPreview) {
-        lastVerify = index;
-        if (firstVerify < 0) firstVerify = index;
-      }
-    } else if (kind.startsWith('verify:')) {
-      verify[kind.slice(7)] += 1;
-      lastVerify = index;
-      if (firstVerify < 0) firstVerify = index;
-    } else if (kind === 'plan' || kind === 'planProposal') planned = true;
-    else if (kind === 'delegate') delegated = true;
+    } else if (kind === 'localPreview') verify.runtime += 1;
+    else if (kind.startsWith('verify:')) verify[kind.slice(7)] += 1;
+    else if (kind === 'plan' || kind === 'planProposal') planned = true;
     else if (kind === 'skill') skill = true;
     else if (kind === 'ask') asks += 1;
     else if (kind === 'intervention') interventions += 1;
@@ -73,17 +47,10 @@ export function turnFacts(turn, { carriedPlan = false, previewOpen = false } = {
   return {
     change,
     contextFirst: change && firstRead >= 0 && firstRead < firstEdit,
-    verifiedBeforeDone: change && lastVerify > lastEdit,
-    // This turn opens with a check before changing anything: it can close the previous turn's change.
-    verifiesCarried: firstVerify >= 0 && (firstEdit < 0 || firstVerify < firstEdit),
-    firstClose,
-    committedAfterEdit: lastCommit > lastEdit,
     // Planned is a share of change turns (v10): a turn without edits is not counted as planned.
     planned: change && (planned || carriedPlan),
     planSignal: planned,
-    previewSignal: localPreview,
     skillSignal: skill,
-    delegated,
     asks,
     interventions,
     verify,
@@ -161,27 +128,14 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
 
   for (const session of sessions) {
     let carriedPlan = false;
-    let previewOpen = false;
     // A skill loaded in a session guides the rest of that session (decision 2026-12-07).
     let skillLoaded = false;
-    const turns = session.turns ?? [];
-    const allFacts = [];
-    for (const turn of turns) {
-      const facts = turnFacts(turn, { carriedPlan, previewOpen });
+    for (const turn of session.turns ?? []) {
+      const facts = turnFacts(turn, { carriedPlan });
       carriedPlan = carriedPlan || facts.planSignal;
-      previewOpen = facts.previewSignal;
-      allFacts.push(facts);
-    }
-    // A change is verified before done when the check comes after the last edit in the same turn, or when the
-    // next turn of the same session checks before editing again (work often closes over two turns; v6), or when a
-    // later turn of the session runs a check before the change is committed (v11).
-    const checkedBeforeCommit = (index) => !allFacts[index].committedAfterEdit && allFacts.slice(index + 1).find(({ firstClose }) => firstClose)?.firstClose === 'check';
-    turns.forEach((turn, index) => {
-      const facts = allFacts[index];
-      const verifiedBeforeDone = facts.verifiedBeforeDone || (facts.change && (Boolean(allFacts[index + 1]?.verifiesCarried) || checkedBeforeCommit(index)));
       skillLoaded = skillLoaded || facts.skillSignal;
       const target = bucket(kstDate(turn.startedAt), session.source);
-      if (!target) return;
+      if (!target) continue;
       const { aggregate, sets } = target;
       if (session.sessionId) sets.sessions.add(hmac(hmacKey, `${session.source}:${session.sessionId}`));
       aggregate.turns.total += 1;
@@ -189,8 +143,6 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
       if (facts.contextFirst) aggregate.turns.contextFirst += 1;
       if (facts.planned) aggregate.turns.planned += 1;
       if (skillLoaded) aggregate.turns.skillGuided += 1;
-      if (facts.delegated) aggregate.turns.delegated += 1;
-      if (verifiedBeforeDone) aggregate.turns.verifiedBeforeDone += 1;
       for (const kind of VERIFY_KINDS) aggregate.verify[kind] += facts.verify[kind];
       aggregate.decide.asks += facts.asks;
       aggregate.decide.interventions += facts.interventions;
@@ -200,7 +152,7 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
       aggregate.usage.cacheRead += turn.usage.cacheRead;
       aggregate.usage.output += turn.usage.output;
       for (const ref of turn.prs) sets.prs.add(ref);
-    });
+    }
     for (const usage of session.looseUsage ?? []) {
       const target = bucket(kstDate(usage.at), session.source);
       if (!target) continue;

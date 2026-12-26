@@ -1,6 +1,6 @@
 // Classification rules for agent workflow metrics.
 // Bump RULES_VERSION whenever a rule changes; values across versions are not comparable.
-export const RULES_VERSION = 11;
+export const RULES_VERSION = 12;
 
 export const VERIFY_KINDS = ['test', 'typeLint', 'build', 'runtime', 'review'];
 
@@ -14,11 +14,11 @@ export function isWorkSkill(name) {
 }
 // Work skills whose procedure includes a planning step (decision 2026-12-08). Loading one is a plan signal.
 const PLAN_SKILLS = new Set([
-  'plan', 'uniai-issue-workflow', 'task', 'claude-harness-task', 'writing-plans', 'executing-plans', 'brainstorming',
+  'plan', 'task', 'claude-harness-task', 'writing-plans', 'executing-plans', 'brainstorming',
   'subagent-driven-development', 'openspec-propose', 'openspec-apply-change',
 ]);
 export function isPlanSkill(name) {
-  return typeof name === 'string' && PLAN_SKILLS.has(name.split(':').at(-1));
+  return typeof name === 'string' && (PLAN_SKILLS.has(name.split(':').at(-1)) || /-issue-workflow$/.test(name));
 }
 // Reading a Jira issue before working treats the issue as the work spec (decision 2026-12-08).
 export function isIssueRead(toolName) {
@@ -42,10 +42,11 @@ export function slashSkillName(text) {
 const ORCA_BROWSER = /\borca\s+(?:eval|snapshot|click|goto|open|wait|fill|type|press|hover|screenshot|reload|tab\s+(?:open|new|select|switch)|computer\s+(?!--?help|help|capabilities|permissions)[a-z-]+)\b/;
 const LOCAL_ADDRESS = /https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost|[\w.-]+\.test)(?::\d+)?(?:\/|\b)/i;
 
-// Orca called through a variable (O=/Applications/Orca.app/.../orca; $O eval ...) is still Orca (v8).
+// Orca called through a variable (O=/Applications/Orca.app/.../orca; $O eval ...) is still Orca (v8),
+// also as a default value (O=${ORCA_CLI_COMMAND:-orca}) or a bare name (v12).
 function orcaByName(command) {
   let out = command;
-  for (const match of command.matchAll(/(?:^|[\s;&(])(\w+)=["']?[^\s;&'"]*\/orca["']?(?=[\s;&]|$)/g)) {
+  for (const match of command.matchAll(/(?:^|[\s;&(])(\w+)=["']?(?:[^\s;&'"]*[/-])?orca\}?["']?(?=[\s;&]|$)/g)) {
     out = out.replace(new RegExp(`"?\\$\\{?${match[1]}\\}?"?(?=\\s)`, 'g'), 'orca');
   }
   return out;
@@ -56,7 +57,7 @@ const PM = String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?`;
 const VERIFY_RULES = [
   ['test', new RegExp(String.raw`\b(?:vitest|jest|pytest|playwright\s+test|node\s+--test|go\s+test|cargo\s+test|swift\s+test|xcodebuild\b[^\n]*\btest)\b|\b${PM}test(?::[\w-]+)?\b`)],
   ['typeLint', new RegExp(String.raw`\b(?:tsc|eslint|biome|ruff|mypy|stylelint|git\s+diff\s+(?:--cached\s+)?--check)\b|\bprettier\S*\s+(?:[^\n|;&]*\s)?--(?:check|list-different)\b|\b${PM}(?:lint|typecheck|type-check|check-types|check|format:check|gate|verify|validate)(?::[\w-]+)?\b`)],
-  ['build', new RegExp(String.raw`\b(?:next\s+build|vite\s+build|turbo\s+(?:run\s+)?build|cargo\s+build|go\s+build|xcodebuild)\b|\b${PM}build(?:check)?(?::[\w-]+)?\b`)],
+  ['build', new RegExp(String.raw`\b(?:next\s+build|vite\s+build|turbo\s+(?:run\s+)?build|cargo\s+build|go\s+build|xcodebuild)\b|\b${PM}build(?:check)?(?::[\w-]+)?\b|\b${PM}check(?![:\w-])`)], // the full check script also builds (v12)
   ['runtime', /\bcurl\b[^\n|;&]*\b(?:localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)\b|\bplaywright\s+(?:screenshot|pdf|open|codegen)\b|\bxcrun\s+simctl\b/],
 ];
 
@@ -185,7 +186,6 @@ const HOOK_OUTPUT = /\[husky\]|\bhusky\b|lint-staged|check:pre-(?:push|commit)|R
 export function isHookCommand(command) {
   return typeof command === 'string' && /\bgit\s+(?:-C\s+\S+\s+)?(?:commit|push)\b/.test(command) && !/--no-verify\b/.test(command);
 }
-// A commit closes the work: a change committed before any check stays unverified (v11).
 export function isCommitCommand(command) {
   return typeof command === 'string' && segments(runnableText(command)).some((part) => /^git\s+(?:-[Cc]\s+\S+\s+)*commit\b/.test(part) && !/\s--dry-run\b/.test(part));
 }
@@ -195,7 +195,7 @@ export function hookChecked(command, output) {
 
 // An ad-hoc assertion script (python/node via heredoc or -c/-e) counts as a test,
 // unless it also changes work files (then it is an editing script that merely mentions assert).
-function isInlineAssertion(command) {
+export function isInlineAssertion(command) {
   if (!INLINE_SCRIPT.test(command)) return false;
   if (scriptWritesWork(command) || scriptWritesDocs(command)) return false;
   if (!/(?:^|[\n;"'{]\s*)(?:await\s+)?assert\b(?:\.\w+)?\s*[(\w]/.test(command)) return false;
@@ -236,7 +236,6 @@ const CLAUDE_TOOL_KINDS = new Map([
   ['NotebookEdit', ['edit']],
   ['TodoWrite', ['plan']], ['mcp__ccd_turn__update_plan', ['plan']],
   ['ExitPlanMode', ['plan', 'ask']],
-  ['Agent', ['delegate']], ['Task', ['delegate']], ['SendMessage', ['delegate']],
   ['AskUserQuestion', ['ask']],
 ]);
 
@@ -255,8 +254,6 @@ export function classifyClaudeTool(name, input = {}) {
 }
 
 const CODEX_FUNCTION_KINDS = new Map([
-  ['spawn_agent', ['delegate']],
-  ['followup_task', ['delegate']],
   ['update_goal', ['plan']],
   ['update_plan', ['plan']],
   ['create_goal', ['plan']],

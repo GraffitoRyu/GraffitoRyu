@@ -12,7 +12,7 @@ import { buildPublicMetrics } from './workflow-public.mjs';
 export async function buildWorkflowMetrics({ dataDir, stateDir, asOfDate, expectedDevices, outcomes = true, client = githubClient, now = Date.now(), usageOverrides = {} }) {
   const window = { from: addDays(asOfDate, -29), to: asOfDate };
   const summaries = await readDeviceSummaries(dataDir, window);
-  const { merged, coverage, overlaps } = mergeSummaries(summaries, { window, expectedDevices });
+  const { merged, closed, coverage, overlaps } = mergeSummaries(summaries, { window, expectedDevices });
   const refs = Object.values(merged).flatMap((bySource) => Object.values(bySource).flatMap((data) => data.prs));
   let resolved = { outcomes: {}, failed: 0 };
   if (outcomes && refs.length > 0) {
@@ -20,7 +20,7 @@ export async function buildWorkflowMetrics({ dataDir, stateDir, asOfDate, expect
   }
   // A PR whose outcome could not be read makes the outcome section incomplete; mark coverage partial rather than guess.
   const finalCoverage = resolved.failed > 0 ? 'partial' : coverage;
-  const metrics = buildPublicMetrics({ merged, window, coverage: finalCoverage, outcomes: summarizeOutcomes(resolved.outcomes), usageOverrides });
+  const metrics = buildPublicMetrics({ merged, closed, window, coverage: finalCoverage, outcomes: summarizeOutcomes(resolved.outcomes), usageOverrides });
   return { metrics, diagnostics: { devices: new Set(summaries.map((summary) => summary.deviceSlot)).size, summaries: summaries.length, overlaps, prRefs: refs.length, outcomeFailures: resolved.failed } };
 }
 

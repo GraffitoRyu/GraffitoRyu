@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { zstdCompressSync } from 'node:zlib';
-import { collectDevice, collectionWindow, parseDeviceConfig, readHmacKey } from '../../scripts/profile-activity/workflow-collect.mjs';
+import { collectDevice, collectionWindow, parseDeviceConfig, readHmacKey, settledDate } from '../../scripts/profile-activity/workflow-collect.mjs';
 import { parseDeviceSummary } from '../../scripts/profile-activity/workflow-contract.mjs';
 import { assertDevicePaths, uploadSummaries } from '../../scripts/profile-activity/workflow-upload.mjs';
 
@@ -77,7 +77,7 @@ test('collectDevice produces validated summaries for every date, filters PR owne
   assert.deepEqual(Object.keys(first.summaries), ['2026-12-03', '2026-12-04', '2026-12-05']);
   assert.deepEqual(first.summaries['2026-12-03'].sources, {});
   const day = first.summaries['2026-12-04'].sources['claude-code'];
-  assert.deepEqual(day.turns, { total: 2, change: 2, contextFirst: 2, planned: 0, skillGuided: 0, delegated: 0, verifiedBeforeDone: 2 });
+  assert.deepEqual(day.turns, { total: 2, change: 2, contextFirst: 2, planned: 0, skillGuided: 0 });
   assert.deepEqual(day.prs, ['GraffitoRyu/x#3']);
   assert.equal(day.sessions.length, 2);
   assert.equal(first.stats.reparsed, 2);
@@ -147,7 +147,7 @@ test('parseDeviceSummary rejects free text and inconsistent counts', async () =>
   bad.sources['claude-code'].sessions = ['/Users/someone/project'];
   assert.throws(() => parseDeviceSummary(bad), /sessions/);
   const inconsistent = structuredClone(good);
-  inconsistent.sources['claude-code'].turns.verifiedBeforeDone = 99;
+  inconsistent.sources['claude-code'].turns.contextFirst = 99;
   assert.throws(() => parseDeviceSummary(inconsistent), /exceeds/);
   const extra = structuredClone(good);
   extra.cwd = '/tmp';
@@ -218,4 +218,69 @@ test('collector state from older rules forces a full backfill', async () => {
   assert.equal(await readCollectorState(dir), null);
   await writeCollectorState(dir, '2026-12-06');
   assert.equal((await readCollectorState(dir)).lastUploadedDate, '2026-12-06');
+});
+
+const HOUR = 3600 * 1000;
+// A fixed folder that does not exist: edits under a temporary or scratch folder are not product edits, and tests may run in one.
+const APP = '/work/app';
+function closedTask({ startedAt = '2026-12-04T03:00:00Z', output = 'Tests  5 passed (5)', background = false } = {}) {
+  const time = (hours) => new Date(Date.parse(startedAt) + hours * HOUR).toISOString();
+  const cwd = APP;
+  const use = (hours, id, name, input) => ({ type: 'assistant', sessionId: 's9', cwd, timestamp: time(hours), message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] } });
+  const back = (hours, id, content) => ({ type: 'user', sessionId: 's9', cwd, timestamp: time(hours), toolUseResult: {}, message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+  return [
+    { type: 'user', sessionId: 's9', cwd, timestamp: time(0), message: { role: 'user', content: 'ABC-7 진행' } },
+    use(0, 'e1', 'Edit', { file_path: path.join(cwd, 'src/a.ts'), old_string: 'a', new_string: 'b' }),
+    use(0.1, 'c1', 'Bash', { command: 'npx vitest run' }), back(0.2, 'c1', background ? 'Command running in background with ID: b1' : output),
+    use(0.3, 'j1', 'mcp__x__transitionJiraIssue', { issueIdOrKey: 'ABC-7' }), back(0.3, 'j1', '{"fields":{"status":{"name":"완료","id":"1"}}}'),
+  ].map((entry) => JSON.stringify(entry)).join('\n');
+}
+
+test('collectDevice adds closed tasks as keyed outcomes and keeps paths and issue keys off disk', async () => {
+  const root = await fixture();
+  await writeFile(path.join(root, 'claude', 'p', 's9.jsonl'), closedTask());
+  const laneFor = (file) => (file.startsWith(APP) ? APP : null);
+  const { summaries, stats } = await collectDevice(config(root), KEY, { from: '2026-12-03', to: '2026-12-05' }, { laneFor });
+  assert.deepEqual(summaries['2026-12-04'].closed.map(({ outcome, built }) => ({ outcome, built })), [{ outcome: 'passed', built: false }]);
+  assert.match(summaries['2026-12-04'].closed[0].id, /^[0-9a-f]{24}$/);
+  assert.deepEqual(summaries['2026-12-05'].closed, []);
+  assert.deepEqual(stats.withheld, []);
+  const cacheDir = path.join(root, 'state', 'parse-cache');
+  const cached = (await Promise.all((await readdir(cacheDir)).map((name) => readFile(path.join(cacheDir, name), 'utf8')))).join('');
+  for (const secret of ['ABC-7', APP]) assert.equal(cached.includes(secret), false, secret);
+});
+
+test('collectDevice withholds a day whose check result cannot be read, and the next run starts from it', async () => {
+  const root = await fixture();
+  await writeFile(path.join(root, 'claude', 'p', 's9.jsonl'), closedTask({ background: true }));
+  const laneFor = () => APP;
+  const { summaries, stats } = await collectDevice(config(root), KEY, { from: '2026-12-03', to: '2026-12-05' }, { laneFor });
+  assert.deepEqual(Object.keys(summaries), ['2026-12-03', '2026-12-05']);
+  assert.deepEqual(stats.withheld, ['2026-12-04']);
+  assert.equal(settledDate('2026-12-05', stats.withheld), '2026-12-03');
+  assert.equal(settledDate('2026-12-05', []), '2026-12-05');
+});
+
+test('collectDevice looks back before the window for the work behind a task closed inside it', async () => {
+  const root = await fixture();
+  const file = path.join(root, 'claude', 'p', 's9.jsonl');
+  const worker = closedTask({ startedAt: '2026-11-28T03:00:00Z' }).split('\n').slice(0, 4).join('\n');
+  await writeFile(file, worker);
+  await utimes(file, new Date('2026-11-28T04:00:00Z'), new Date('2026-11-28T04:00:00Z'));
+  const closing = closedTask().split('\n').slice(4).join('\n').replaceAll('"s9"', '"s10"');
+  await writeFile(path.join(root, 'claude', 'p', 's10.jsonl'), closing);
+  const { summaries } = await collectDevice(config(root), KEY, { from: '2026-12-04', to: '2026-12-05' }, { laneFor: () => APP });
+  assert.equal(summaries['2026-12-04'].closed[0].outcome, 'passed');
+});
+
+test('parseDeviceSummary rejects unknown outcomes, readable issue keys and unsorted tasks', async () => {
+  const root = await fixture();
+  const { summaries } = await collectDevice(config(root), KEY, { from: '2026-12-04', to: '2026-12-04' });
+  const task = (id, outcome = 'passed') => ({ id: id.repeat(24), outcome, built: false });
+  const withTasks = (...closed) => ({ ...structuredClone(summaries['2026-12-04']), closed });
+  assert.equal(parseDeviceSummary(withTasks(task('a'), task('b'))).closed.length, 2);
+  assert.throws(() => parseDeviceSummary(withTasks({ ...task('a'), id: 'ABC-7' })), /closed/);
+  assert.throws(() => parseDeviceSummary(withTasks(task('a', 'unread'))), /outcome/);
+  assert.throws(() => parseDeviceSummary(withTasks(task('b'), task('a'))), /sorted/);
+  assert.throws(() => parseDeviceSummary(withTasks(task('a'), task('a'))), /sorted/);
 });
