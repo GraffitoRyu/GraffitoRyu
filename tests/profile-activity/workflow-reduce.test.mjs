@@ -8,7 +8,6 @@ const turn = (kinds, extra = {}) => ({
   events: kinds.map((kind) => ({ kind })),
   lines: { added: 0, removed: 0 },
   usage: { input: 0, cacheRead: 0, output: 0 },
-  prs: [],
   ...extra,
 });
 
@@ -32,7 +31,7 @@ test('turnFacts: a local preview is a runtime check, a remote page is not', () =
 
 test('reduceSessions aggregates per date and source, hashing session ids', () => {
   const sessions = [
-    { source: 'codex', sessionId: 'a', turns: [turn(['read', 'edit', 'verify:test', 'ask'], { prs: ['o/r#1'], usage: { input: 10, cacheRead: 4, output: 1 } }), turn(['plan', 'intervention'])], looseUsage: [{ at: '2026-12-05T02:00:00Z', input: 5, cacheRead: 0, output: 1 }] },
+    { source: 'codex', sessionId: 'a', turns: [turn(['read', 'edit', 'verify:test', 'ask'], { usage: { input: 10, cacheRead: 4, output: 1 } }), turn(['plan', 'intervention'])], looseUsage: [{ at: '2026-12-05T02:00:00Z', input: 5, cacheRead: 0, output: 1 }] },
     { source: 'claude-code', sessionId: 'b', turns: [turn(['edit'], { startedAt: '2026-12-06T01:00:00Z', lines: { added: 3, removed: 1 } })] },
   ];
   const out = reduceSessions(sessions, { hmacKey: KEY });
@@ -41,7 +40,6 @@ test('reduceSessions aggregates per date and source, hashing session ids', () =>
   assert.deepEqual(codex.turns, { total: 2, change: 1, contextFirst: 1, planned: 0, skillGuided: 0 });
   assert.deepEqual(codex.decide, { asks: 1, interventions: 1 });
   assert.deepEqual(codex.usage, { input: 15, cacheRead: 4, output: 2, source: 'local-log' });
-  assert.deepEqual(codex.prs, ['o/r#1']);
   assert.equal(codex.sessions.length, 1);
   assert.match(codex.sessions[0], /^[0-9a-f]{24}$/);
   assert.notEqual(codex.sessions[0], 'a');

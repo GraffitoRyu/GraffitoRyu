@@ -37,8 +37,7 @@ test('maps collaboration calls, goals and PR creation', () => {
     item('t1', command('gh pr create --fill', 0, { aggregated_output: 'https://github.com/o/r/pull/7\n' })),
   ];
   const [turn] = parseCodexSession(lines).turns;
-  assert.deepEqual(turn.events.map((event) => event.kind), ['plan', 'pr']);
-  assert.deepEqual(turn.prs, ['o/r#7']);
+  assert.deepEqual(turn.events.map((event) => event.kind), ['plan']);
 });
 
 test('dedupes token usage by response id and keeps subagent usage as loose usage', () => {

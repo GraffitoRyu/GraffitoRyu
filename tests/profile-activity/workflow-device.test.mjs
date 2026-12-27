@@ -23,7 +23,6 @@ function config(root, overrides = {}) {
     stateDir: path.join(root, 'state'),
     hmacKeyFile: path.join(root, 'key'),
     roots: { 'claude-code': [path.join(root, 'claude')], codex: [path.join(root, 'codex')] },
-    prOwners: ['GraffitoRyu'],
     backfillDays: 3,
     recomputeDays: 2,
     maxUnknownRatio: 0.05,
@@ -52,7 +51,7 @@ test('parseDeviceConfig rejects unknown keys and bad slots', async () => {
   const root = await fixture();
   assert.throws(() => config(root, { deviceSlot: 'macbook' }), /deviceSlot/);
   assert.throws(() => config(root, { extra: true }), /keys/);
-  assert.equal(config(root).prOwners[0], 'graffitoryu');
+  assert.equal('prOwners' in config(root, { prOwners: ['x'] }), false, 'configs written before v12 still parse');
 });
 
 test('readHmacKey requires a private 64-hex key file', async () => {
@@ -69,7 +68,7 @@ test('collectionWindow backfills first, then recomputes trailing days and missed
   assert.deepEqual(collectionWindow({ asOfDate: '2026-12-05', state: { lastUploadedDate: '2026-01-01' }, backfillDays: 30, recomputeDays: 3 }), { from: '2026-11-06', to: '2026-12-05' });
 });
 
-test('collectDevice produces validated summaries for every date, filters PR owners and reuses the parse cache', async () => {
+test('collectDevice produces validated summaries for every date, keeps repository names out and reuses the parse cache', async () => {
   const root = await fixture();
   const cfg = config(root);
   const window = { from: '2026-12-03', to: '2026-12-05' };
@@ -78,7 +77,7 @@ test('collectDevice produces validated summaries for every date, filters PR owne
   assert.deepEqual(first.summaries['2026-12-03'].sources, {});
   const day = first.summaries['2026-12-04'].sources['claude-code'];
   assert.deepEqual(day.turns, { total: 2, change: 2, contextFirst: 2, planned: 0, skillGuided: 0 });
-  assert.deepEqual(day.prs, ['GraffitoRyu/x#3']);
+  assert.equal(JSON.stringify(first.summaries).includes('GraffitoRyu'), false);
   assert.equal(day.sessions.length, 2);
   assert.equal(first.stats.reparsed, 2);
   const second = await collectDevice(cfg, KEY, window);
@@ -102,7 +101,7 @@ test('collectDevice reads zstd-compressed rollouts once, preferring a plain copy
   const { summaries, stats } = await collectDevice(config(root), KEY, { from: '2026-12-04', to: '2026-12-05' });
   assert.equal(stats.files, 3, 's2.jsonl.zst is skipped because s2.jsonl exists');
   assert.equal(summaries['2026-12-04'].sources['claude-code'].turns.total, 2);
-  assert.deepEqual(summaries['2026-12-05'].sources['claude-code'].prs, ['GraffitoRyu/x#4']);
+  assert.equal(summaries['2026-12-05'].sources['claude-code'].turns.total, 1);
 });
 
 test('collectDevice fails closed on log format drift', async () => {
@@ -201,12 +200,21 @@ test('assertDevicePaths rejects anything outside the device directory', () => {
   assertDevicePaths([`devices/${SLOT}/2026-12-04.json`], SLOT);
 });
 
-test('collector LaunchAgent runs the pinned runtime daily and escapes paths', async () => {
-  const { launchAgentPlist, COLLECTOR_LABEL } = await import('../../scripts/profile-activity/install-collector.mjs');
-  const plist = launchAgentPlist({ nodeBinary: '/opt/node/bin/node', runtimeDir: '/rt/abc', configFile: '/state/a&b/device-config.json', logFile: '/state/collector.log', hour: 8, minute: 0, pathEnv: '/usr/bin:/bin' });
+test('collector LaunchAgent runs the pinned runtime as a daily run', async () => {
+  const { collectorPlist, COLLECTOR_LABEL } = await import('../../scripts/profile-activity/install-collector.mjs');
+  const plist = collectorPlist({ nodeBinary: '/opt/node/bin/node', runtimeDir: '/rt/abc', configFile: '/state/a&b/device-config.json', logFile: '/state/collector.log', hour: 8, minute: 0, pathEnv: '/usr/bin:/bin' });
   assert.match(plist, new RegExp(`<string>${COLLECTOR_LABEL}</string>`));
-  assert.match(plist, /<string>\/rt\/abc\/workflow-device\.mjs<\/string>\s*<string>run<\/string>\s*<string>--config<\/string>\s*<string>\/state\/a&amp;b\/device-config\.json<\/string>/);
+  assert.match(plist, /<string>\/rt\/abc\/workflow-device\.mjs<\/string>\s*<string>run<\/string>\s*<string>--config<\/string>\s*<string>\/state\/a&amp;b\/device-config\.json<\/string>\s*<string>--daily<\/string>/);
   assert.match(plist, /<key>Hour<\/key><integer>8<\/integer><key>Minute<\/key><integer>0<\/integer>/);
+});
+
+test('the scheduled collector uploads once a day and stays silent when started again', async () => {
+  const root = await fixture();
+  await run('git', ['init', '--quiet', '--bare', path.join(root, 'remote.git')]);
+  await writeFile(path.join(root, 'device-config.json'), JSON.stringify(config(root)));
+  const start = () => run(process.execPath, [new URL('../../scripts/profile-activity/workflow-device.mjs', import.meta.url).pathname, 'run', '--config', path.join(root, 'device-config.json'), '--daily']);
+  assert.equal(JSON.parse((await start()).stdout).status, 'uploaded');
+  assert.deepEqual(await start(), { stdout: '', stderr: '' });
 });
 
 test('collector state from older rules forces a full backfill', async () => {

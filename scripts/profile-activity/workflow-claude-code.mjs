@@ -1,6 +1,6 @@
 // Claude Code session transcript (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyClaudeTool, countLines, hookChecked, isHookCommand, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
+import { classifyClaudeTool, countLines, hookChecked, isHookCommand, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isReviewName, isWorkSkill, skillNamesIn, slashSkillName } from './workflow-classify.mjs';
 
 const KNOWN_TYPES = new Set([
   'user', 'assistant', 'system', 'attachment', 'summary', 'pr-link', 'file-history-snapshot', 'file-history-delta',
@@ -36,14 +36,13 @@ function isHumanPrompt(entry) {
 }
 
 function container(sessionId, startedAt) {
-  return { source: 'claude-code', session: sessionId, startedAt, events: [], lines: { added: 0, removed: 0 }, usage: { input: 0, cacheRead: 0, output: 0 }, prs: [] };
+  return { source: 'claude-code', session: sessionId, startedAt, events: [], lines: { added: 0, removed: 0 }, usage: { input: 0, cacheRead: 0, output: 0 } };
 }
 
 export function parseClaudeSession(lines) {
   const parse = { totalRecords: 0, unknownRecords: 0 };
   const turns = [];
   const seenUsage = new Set();
-  const prCommandIds = new Set();
   const hookCommands = new Map();
   const looseUsage = [];
   // Sidechain activity outside any human turn (a separate subagent transcript) is attached to the parent later.
@@ -108,11 +107,6 @@ export function parseClaudeSession(lines) {
     const target = turn ?? (entry.isSidechain ? orphan : null);
     if (!target) continue;
 
-    if (entry.type === 'pr-link' && typeof entry.prUrl === 'string') {
-      target.prs.push(...extractPrRefs(entry.prUrl));
-      continue;
-    }
-
     const content = entry.message?.content;
     if (entry.type === 'user') {
       if (!entry.isSidechain && INTERRUPT.test(textOf(content).trim())) target.events.push({ kind: 'intervention', at });
@@ -122,7 +116,6 @@ export function parseClaudeSession(lines) {
           const resultText = typeof block.content === 'string' ? block.content : textOf(block.content);
           const human = entry.toolDenialKind ? HUMAN_DENIAL_KINDS.has(entry.toolDenialKind) : LEGACY_HUMAN_DENIAL.test(resultText);
           if (human && !entry.isSidechain) target.events.push({ kind: 'intervention', at });
-          if (prCommandIds.has(block.tool_use_id)) target.prs.push(...extractPrRefs(resultText));
           // A commit or push whose output shows git hooks running counts as a lint check (v9).
           if (hookCommands.has(block.tool_use_id) && hookChecked(hookCommands.get(block.tool_use_id), resultText)) target.events.push({ kind: 'verify:typeLint', at });
         }
@@ -142,7 +135,6 @@ export function parseClaudeSession(lines) {
       if (/^(?:Agent|Task)$/.test(block.name) && (isReviewName(input.subagent_type) || isReviewName(input.description))) target.events.push({ kind: 'verify:review', at });
       const kinds = classifyClaudeTool(block.name, input);
       for (const kind of kinds) target.events.push({ kind, at });
-      if (kinds.includes('pr')) prCommandIds.add(block.id);
       if (block.name === 'Bash' && isHookCommand(input.command)) hookCommands.set(block.id, input.command);
       if (block.name === 'Edit') {
         target.lines.added += countLines(input.new_string);
@@ -157,7 +149,6 @@ export function parseClaudeSession(lines) {
       }
     }
   }
-  for (const item of [...turns, orphan]) item.prs = [...new Set(item.prs)];
   const isSubagent = turns.length === 0 && (orphan.events.length > 0 || looseUsage.length > 0);
   return {
     source: 'claude-code',

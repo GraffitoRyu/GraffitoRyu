@@ -52,7 +52,6 @@ function emptyMerged() {
   return {
     ...Object.fromEntries(Object.entries(COUNT_GROUPS).map(([group, keys]) => [group, Object.fromEntries(keys.map((key) => [key, 0]))])),
     sessions: new Set(),
-    prs: new Set(),
   };
 }
 
@@ -103,18 +102,18 @@ export function mergeSummaries(summaries, { window, expectedDevices = [] }) {
         for (const name of keys) target[group][name] = overlap ? Math.max(target[group][name], part[group][name]) : target[group][name] + part[group][name];
       }
       for (const session of part.sessions) target.sessions.add(session);
-      for (const ref of part.prs) target.prs.add(ref);
     }
     merged[date] ??= {};
-    merged[date][source] = { ...target, sessions: target.sessions.size, prs: [...target.prs].sort() };
+    merged[date][source] = { ...target, sessions: target.sessions.size };
   }
 
   // Coverage: every expected device must have reported every day of the window. Idle days are reported as empty, so a
   // missing day was withheld, not yet collected, or collected under older rules.
   const reported = new Set(summaries.map((summary) => `${summary.deviceSlot}\0${summary.date}`));
+  const latestMissing = expectedDevices.filter((slot) => !reported.has(`${slot}\0${window.to}`)).length;
   let coverage = 'complete';
   for (let date = window.from; date <= window.to; date = addDays(date, 1)) {
     if (expectedDevices.some((slot) => !reported.has(`${slot}\0${date}`))) coverage = 'partial';
   }
-  return { merged, closed: mergeClosed(summaries), coverage, overlaps };
+  return { merged, closed: mergeClosed(summaries), coverage, latestMissing, overlaps };
 }

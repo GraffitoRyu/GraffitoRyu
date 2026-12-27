@@ -220,7 +220,6 @@ export function classifyCommand(command) {
   }
   // Orca's embedded browser and its desktop control are browser checks; a local address makes it a local preview (v7).
   if (ORCA_BROWSER.test(orcaByName(command))) kinds.push(LOCAL_ADDRESS.test(command) ? 'localPreview' : 'browser');
-  if (/\bgh\s+pr\s+create\b/.test(command)) kinds.push('pr');
   return kinds;
 }
 
@@ -281,13 +280,6 @@ export function isPlanFile(filePath) {
 
 export function classifyCodexFunction(name) {
   return CODEX_FUNCTION_KINDS.get(name) ?? [];
-}
-
-const PR_URL = /https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)/g;
-
-export function extractPrRefs(text) {
-  if (typeof text !== 'string') return [];
-  return [...new Set([...text.matchAll(PR_URL)].map((match) => `${match[1]}#${match[2]}`))];
 }
 
 export function countLines(text) {

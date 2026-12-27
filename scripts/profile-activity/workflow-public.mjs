@@ -1,4 +1,4 @@
-// Public agent workflow metrics: built from merged device summaries and PR outcomes, then strictly validated.
+// Public agent workflow metrics: built from merged device summaries and the merged PR count, then strictly validated.
 // The public document holds only dates, counts, rates and fixed labels.
 import { addDays, parseDate } from './contract.mjs';
 import { RULES_VERSION, VERIFY_KINDS } from './workflow-classify.mjs';
@@ -19,7 +19,7 @@ export function rate(numerator, n) {
 
 function totals(merged, window, sources) {
   const acc = {
-    turns: { total: 0, change: 0, contextFirst: 0, planned: 0, skillGuided: 0 },
+    turns: { total: 0, change: 0, planned: 0 },
     handoffs: { made: 0, checked: 0 },
     verify: Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, 0])),
     decide: { asks: 0, interventions: 0 },
@@ -37,9 +37,7 @@ function totals(merged, window, sources) {
 
 function workflowRates(acc) {
   return {
-    contextFirst: rate(acc.turns.contextFirst, acc.turns.change),
     planned: rate(acc.turns.planned, acc.turns.change),
-    skillGuided: rate(acc.turns.skillGuided, acc.turns.total),
   };
 }
 
@@ -47,22 +45,21 @@ function decisionPoints(acc, n) {
   return { per10Turns: n >= MIN_SAMPLE ? round((10 * acc.decide.asks) / n, 2) : null, n };
 }
 
+// mergedPrs: count, or null when merged PRs were not looked up.
 // usageOverrides: optional { codex: { [date]: tokens } } from the official Codex account API.
-export function buildPublicMetrics({ merged, closed, window, coverage, outcomes, usageOverrides = {} }) {
+export function buildPublicMetrics({ merged, closed, window, coverage, mergedPrs, usageOverrides = {} }) {
   if (addDays(window.from, DAYS - 1) !== window.to) throw new Error('window must contain 30 days');
   const all = totals(merged, window, SOURCES);
   const decision = totals(merged, window, DECISION_SOURCES);
   const verifyTotal = VERIFY_KINDS.reduce((sum, kind) => sum + all.verify[kind], 0);
 
   const bySource = {};
-  let tokens = 0;
   for (const source of SOURCES) {
     const acc = totals(merged, window, [source]);
     const override = usageOverrides[source];
     const usage = override
       ? { total: Object.entries(override).filter(([date]) => date >= window.from && date <= window.to).reduce((sum, [, value]) => sum + value, 0), cacheReuse: null, source: 'account-api' }
       : { total: acc.usage.input + acc.usage.output, cacheReuse: acc.usage.input ? round(acc.usage.cacheRead / acc.usage.input) : null, source: 'local-log' };
-    tokens += usage.total;
     bySource[source] = {
       turns: acc.turns.total,
       changeTurns: acc.turns.change,
@@ -74,8 +71,6 @@ export function buildPublicMetrics({ merged, closed, window, coverage, outcomes,
     };
   }
 
-  const prOutcome = outcomes;
-  const finished = prOutcome.merged + prOutcome.closed;
   const days = [];
   for (let date = window.from; date <= window.to; date = addDays(date, 1)) {
     // bySource lets the daily chart stack both platforms in one bar.
@@ -105,11 +100,7 @@ export function buildPublicMetrics({ merged, closed, window, coverage, outcomes,
       handoffs: all.handoffs,
       decisionPoints: { ...decisionPoints(decision, decision.turns.total), sources: DECISION_SOURCES },
       interventions: all.decide.interventions,
-      agentPrs: { merged: prOutcome.merged, closed: prOutcome.closed, open: prOutcome.open },
-      mergeRate: rate(prOutcome.merged, finished),
-      medianLeadTimeHours: prOutcome.merged >= 3 ? round(prOutcome.medianLeadTimeHours, 1) : null,
-      revertRate: rate(prOutcome.reverted, prOutcome.merged),
-      tokensPerMergedPr: prOutcome.merged > 0 ? Math.round(tokens / prOutcome.merged) : null,
+      mergedPrs,
     },
     verifyMix: { n: verifyTotal, ...Object.fromEntries(VERIFY_KINDS.map((kind) => [kind, verifyTotal ? round(all.verify[kind] / verifyTotal) : null])) },
     bySource,
@@ -162,7 +153,7 @@ function parseDecision(value, name, withSources) {
   return out;
 }
 
-const RATE_KEYS = ['contextFirst', 'planned', 'skillGuided'];
+const RATE_KEYS = ['planned'];
 
 function parseHandoffs(value, name) {
   exactKeys(value, ['made', 'checked'], name);
@@ -187,8 +178,7 @@ export function parsePublicWorkflow(value) {
   if (!['complete', 'partial'].includes(value.coverage)) throw new Error('invalid coverage');
 
   const s = value.summary;
-  exactKeys(s, ['turns', 'changeTurns', ...RATE_KEYS, 'handoffs', 'decisionPoints', 'interventions', 'agentPrs', 'mergeRate', 'medianLeadTimeHours', 'revertRate', 'tokensPerMergedPr'], 'summary');
-  exactKeys(s.agentPrs, ['merged', 'closed', 'open'], 'summary.agentPrs');
+  exactKeys(s, ['turns', 'changeTurns', ...RATE_KEYS, 'handoffs', 'decisionPoints', 'interventions', 'mergedPrs'], 'summary');
   const summary = {
     turns: count(s.turns, 'summary.turns'),
     changeTurns: count(s.changeTurns, 'summary.changeTurns'),
@@ -196,11 +186,7 @@ export function parsePublicWorkflow(value) {
     handoffs: parseHandoffs(s.handoffs, 'summary.handoffs'),
     decisionPoints: parseDecision(s.decisionPoints, 'summary.decisionPoints', true),
     interventions: count(s.interventions, 'summary.interventions'),
-    agentPrs: { merged: count(s.agentPrs.merged, 'agentPrs.merged'), closed: count(s.agentPrs.closed, 'agentPrs.closed'), open: count(s.agentPrs.open, 'agentPrs.open') },
-    mergeRate: parseRate(s.mergeRate, 'summary.mergeRate'),
-    medianLeadTimeHours: nullableNumber(s.medianLeadTimeHours, 'summary.medianLeadTimeHours'),
-    revertRate: parseRate(s.revertRate, 'summary.revertRate'),
-    tokensPerMergedPr: s.tokensPerMergedPr === null ? null : count(s.tokensPerMergedPr, 'summary.tokensPerMergedPr'),
+    mergedPrs: s.mergedPrs === null ? null : count(s.mergedPrs, 'summary.mergedPrs'),
   };
 
   exactKeys(value.verifyMix, ['n', ...VERIFY_KINDS], 'verifyMix');

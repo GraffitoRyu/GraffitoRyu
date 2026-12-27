@@ -7,10 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { readConfig } from './config.mjs';
 import { stableJson } from './contract.mjs';
+import { installLaunchAgent, jobPath, launchAgentPlist } from './launch-agent.mjs';
 import { capturePublisherHooks, verifyRuntimeManifest } from './publish.mjs';
 
 const sourceDir = path.dirname(fileURLToPath(import.meta.url));
 const run = promisify(execFile);
+const PUBLISHER_LABEL = 'com.graffitoryu.profile-activity-publisher';
 
 export async function sourcePackage(requestedCommit) {
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(requestedCommit)) throw new Error('full source commit required');
@@ -78,13 +80,20 @@ function receipt({ sourceCommit, stateDir, runtimeDir, runtimeDigest, installedC
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--plan') {
-    process.stdout.write(stableJson({ status: 'plan-only', runtime: 'content-addressed-copy', scheduler: 'external', schedule: 'daily at 00:00 UTC (09:00 KST)', requiredPrivateValues: ['codexBinary', 'stateDir', 'runtimeDir', 'publisher'] }));
+    process.stdout.write(stableJson({ status: 'plan-only', runtime: 'content-addressed-copy', scheduler: 'LaunchAgent, added by --schedule', schedule: 'daily at 09:15 local, then hourly until done', requiredPrivateValues: ['codexBinary', 'stateDir', 'runtimeDir', 'publisher'] }));
     return;
   }
-  if (!['--apply', '--remove', '--replace'].includes(args[0]) || args[1] !== '--config' || !args[2]) throw new Error('usage');
+  if (!['--apply', '--remove', '--replace', '--schedule'].includes(args[0]) || args[1] !== '--config' || !args[2]) throw new Error('usage');
   const config = await readConfig(args[2]);
   const installedConfigFile = path.join(config.stateDir, 'installed-config.json');
   const receiptFile = path.join(config.stateDir, 'installation-receipt.json');
+  if (args[0] === '--schedule') {
+    await validateInstallation(config, args[2]);
+    // 09:15, so the collector that starts on the hour has usually uploaded this device's day.
+    await installLaunchAgent(PUBLISHER_LABEL, launchAgentPlist({ label: PUBLISHER_LABEL, args: [process.execPath, path.join(config.runtimeDir, 'cli.mjs'), 'run', '--config', installedConfigFile, '--daily'], logFile: path.join(config.stateDir, 'publisher.log'), hour: 9, minute: 15, pathEnv: await jobPath(['git', 'gh']) }));
+    process.stdout.write(stableJson({ status: 'publisher-scheduled' }));
+    return;
+  }
   if (args[0] === '--remove') {
     await validateInstallation(config, args[2]);
     await removeRuntime(config);

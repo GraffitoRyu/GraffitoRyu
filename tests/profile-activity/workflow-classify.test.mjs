@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, extractPrRefs, isLocalUrl, isPlanFile, isPlanProposal, isPlanRequest } from '../../scripts/profile-activity/workflow-classify.mjs';
+import { classifyClaudeTool, classifyCodexFunction, classifyCommand, countDiffLines, countLines, isLocalUrl, isPlanFile, isPlanProposal, isPlanRequest } from '../../scripts/profile-activity/workflow-classify.mjs';
 import { isCommitCommand, isPlanSkill, isIssueRead } from '../../scripts/profile-activity/workflow-classify.mjs';
 
 test('classifyCommand recognizes verification commands', () => {
@@ -36,7 +36,6 @@ test('classifyCommand detects reads, edits and PR creation', () => {
   assert.deepEqual(classifyCommand('cat > src/new.ts <<EOF\nx\nEOF'), ['read', 'edit']);
   assert.deepEqual(classifyCommand('pnpm test > /tmp/out.txt 2>&1'), ['verify:test']);
   assert.deepEqual(classifyCommand('node x.js >/dev/null'), []);
-  assert.deepEqual(classifyCommand('gh pr create --fill'), ['pr']);
   assert.deepEqual(classifyCommand('pnpm lint && pnpm test'), ['verify:test', 'verify:typeLint']);
   assert.deepEqual(classifyCommand(''), []);
   assert.deepEqual(classifyCommand(undefined), []);
@@ -64,7 +63,6 @@ test('classifyCodexFunction maps collaboration tools', () => {
 test('helpers', () => {
   assert.equal(isLocalUrl('http://app.localhost:3000/x'), true);
   assert.equal(isLocalUrl('https://localhost.example.com'), false);
-  assert.deepEqual(extractPrRefs('see https://github.com/o/r/pull/12 and https://github.com/o/r/pull/12'), ['o/r#12']);
   assert.equal(countLines('a\nb\n'), 2);
   assert.equal(countLines('a\nb'), 2);
   assert.equal(countLines(''), 0);

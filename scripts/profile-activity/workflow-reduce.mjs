@@ -17,7 +17,6 @@ export function emptyAggregate() {
     decide: { asks: 0, interventions: 0 },
     lines: { added: 0, removed: 0 },
     usage: { input: 0, cacheRead: 0, output: 0, source: 'local-log' },
-    prs: [],
   };
 }
 
@@ -92,7 +91,6 @@ export function attachSubagents(sessions) {
     if (first) {
       first.lines.added += session.orphan.lines.added;
       first.lines.removed += session.orphan.lines.removed;
-      first.prs = [...new Set([...first.prs, ...session.orphan.prs])];
     }
     for (const turn of turns) {
       // Stable sort by time; events without a timestamp keep their relative position at the front.
@@ -112,7 +110,7 @@ function hmac(key, value) {
 }
 
 // sessions: adapter results ({ source, sessionId, turns, looseUsage }).
-// Returns { [date]: { [source]: aggregate } } with session ids and PR refs hashed by hmacKey.
+// Returns { [date]: { [source]: aggregate } } with session ids hashed by hmacKey.
 export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
   if (typeof hmacKey !== 'string' || hmacKey.length < 32) throw new Error('hmacKey required');
   const out = {};
@@ -122,7 +120,7 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
     out[date] ??= {};
     out[date][source] ??= emptyAggregate();
     const id = `${date}:${source}`;
-    if (!sessionSets.has(id)) sessionSets.set(id, { sessions: new Set(), prs: new Set() });
+    if (!sessionSets.has(id)) sessionSets.set(id, { sessions: new Set() });
     return { aggregate: out[date][source], sets: sessionSets.get(id) };
   };
 
@@ -151,7 +149,6 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
       aggregate.usage.input += turn.usage.input;
       aggregate.usage.cacheRead += turn.usage.cacheRead;
       aggregate.usage.output += turn.usage.output;
-      for (const ref of turn.prs) sets.prs.add(ref);
     }
     for (const usage of session.looseUsage ?? []) {
       const target = bucket(kstDate(usage.at), session.source);
@@ -165,8 +162,6 @@ export function reduceSessions(sessions, { hmacKey, from = null, to = null }) {
   for (const [id, sets] of sessionSets) {
     const [date, source] = id.split(':');
     out[date][source].sessions = [...sets.sessions].sort();
-    // PR refs stay readable here: this body is stored only in the private data repository (design §5).
-    out[date][source].prs = [...sets.prs].sort();
   }
   return out;
 }

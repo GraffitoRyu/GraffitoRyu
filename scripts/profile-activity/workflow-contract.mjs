@@ -8,7 +8,6 @@ export const SOURCES = ['claude-code', 'codex'];
 export const DEVICE_SLOT = /^d-[0-9a-f]{8}$/;
 export const DEVICE_SCHEMA = 2;
 const KEYED_HASH = /^[0-9a-f]{24}$/;
-const PR_REF = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+#\d+$/;
 
 function exactKeys(value, expected, name) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`invalid ${name}`);
@@ -35,7 +34,7 @@ function sortedUnique(values, pattern, name) {
 const TURN_KEYS = ['total', 'change', 'contextFirst', 'planned', 'skillGuided'];
 
 function parseSource(value, name) {
-  exactKeys(value, ['sessions', 'turns', 'handoffs', 'verify', 'decide', 'lines', 'usage', 'prs', 'parse'], name);
+  exactKeys(value, ['sessions', 'turns', 'handoffs', 'verify', 'decide', 'lines', 'usage', 'parse'], name);
   const turns = counts(value.turns, TURN_KEYS, `${name}.turns`);
   for (const key of ['change', 'planned', 'skillGuided']) if (turns[key] > turns.total) throw new Error(`${name}.turns.${key} exceeds total`);
   if (turns.planned > turns.change) throw new Error(`${name}.turns.planned exceeds change`);
@@ -54,7 +53,6 @@ function parseSource(value, name) {
     decide: counts(value.decide, ['asks', 'interventions'], `${name}.decide`),
     lines: counts(value.lines, ['added', 'removed'], `${name}.lines`),
     usage,
-    prs: sortedUnique(value.prs, PR_REF, `${name}.prs`),
     parse,
   };
 }

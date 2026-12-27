@@ -36,6 +36,13 @@ function reasonCode(message) {
   return REASONS.find(([pattern]) => pattern.test(message ?? ''))?.[1] ?? 'unclassified';
 }
 
+// Failures before anything could be published. The rest (after a candidate commit, a changed hook or remote, anything
+// unknown) wait for the next day or a person.
+const RETRYABLE = new Set(['usage-rejected', 'usage-timeout', 'usage-spawn-failed', 'usage-process-exited', 'usage-unavailable', 'publish-candidate-failed']);
+export function isRetryable(error) {
+  return RETRYABLE.has(reasonCode(error?.message));
+}
+
 export function parseRunOutput(text) {
   const value = JSON.parse(text);
   if (value?.status === 'published') {

@@ -5,12 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 let failureEvidence;
+let isRetryable;
 let latestCompleteKstDate;
 let parseDate;
 let publishGenerated;
 let readAccountTokenUsage;
 let readConfig;
 let renderActivitySvg;
+let runDaily;
 let stableJson;
 
 function sha256(value) {
@@ -47,7 +49,8 @@ async function verifyBeforeImport(argv) {
 
 async function loadRuntime() {
   ({ latestCompleteKstDate, parseDate, stableJson } = await import('./contract.mjs'));
-  ({ failureEvidence } = await import('./execution.mjs'));
+  ({ failureEvidence, isRetryable } = await import('./execution.mjs'));
+  ({ runDaily } = await import('./daily-run.mjs'));
   ({ readAccountTokenUsage } = await import('./app-server-usage.mjs'));
   ({ readConfig } = await import('./config.mjs'));
   ({ publishGenerated } = await import('./publish.mjs'));
@@ -59,7 +62,7 @@ function argumentsFor(argv) {
   const configIndex = rest.indexOf('--config');
   if (command !== 'run' || configIndex < 0 || !rest[configIndex + 1]) throw new Error('usage');
   const dateIndex = rest.indexOf('--as-of');
-  return { configFile: rest[configIndex + 1], dryRun: rest.includes('--dry-run'), asOfDate: dateIndex < 0 ? null : parseDate(rest[dateIndex + 1]) };
+  return { configFile: rest[configIndex + 1], dryRun: rest.includes('--dry-run'), daily: rest.includes('--daily'), asOfDate: dateIndex < 0 ? null : parseDate(rest[dateIndex + 1]) };
 }
 
 // Agent workflow section: merge device summaries from the private data repository, render the section
@@ -73,10 +76,9 @@ async function workflowOutputs(config, activity, asOfDate) {
   await prepareClone(config.workflow.dataRepo);
   const { metrics, diagnostics } = await buildWorkflowMetrics({
     dataDir: config.workflow.dataRepo.dir,
-    stateDir: config.stateDir,
     asOfDate,
     expectedDevices: config.workflow.expectedDevices,
-    outcomes: config.workflow.outcomes,
+    pulls: config.workflow.outcomes,
     usageOverrides: { codex: Object.fromEntries(activity.days.map((day) => [day.date, day.tokens])) },
   });
   if (diagnostics.summaries === 0) throw new Error('workflow data unavailable');
@@ -93,32 +95,44 @@ async function recordWorkflowStatus(config, status) {
   await atomicWrite(path.join(config.stateDir, 'workflow-status.json'), stableJson({ at: new Date().toISOString(), ...status }), config.stateDir);
 }
 
-async function main() {
-  await verifyBeforeImport(process.argv.slice(2));
-  await loadRuntime();
-  const args = argumentsFor(process.argv.slice(2));
-  const config = await readConfig(args.configFile);
-  // The account usage API can lag and omits idle days. Without an explicit --as-of, the window ends at the
+// good: every expected device has reported yesterday and the section was built. Otherwise a later run can still improve it.
+async function publish(args, config) {
+  const latest = args.asOfDate ?? latestCompleteKstDate();
+  // The account usage API can lag and omits idle days. Without an explicit --as-of, the Codex window ends at the
   // newest reported day so the daily run still publishes a complete 30-day window.
-  const activity = await readAccountTokenUsage({ codexBinary: config.codexBinary, asOfDate: args.asOfDate ?? latestCompleteKstDate(), exact: args.asOfDate !== null });
-  const { asOfDate } = activity;
+  const activity = await readAccountTokenUsage({ codexBinary: config.codexBinary, asOfDate: latest, exact: args.asOfDate !== null });
   const generated = {
     'metrics/codex-activity.json': stableJson(activity),
     'assets/codex-activity.svg': renderActivitySvg(activity),
     'assets/codex-activity-ko.svg': renderActivitySvg(activity, 'ko'),
   };
   let transforms = {};
+  let good = true;
   if (config.workflow) {
     try {
-      const workflow = await workflowOutputs(config, activity, asOfDate);
+      // The workflow window follows the calendar, not Codex usage: days without Codex must not freeze the section.
+      const workflow = await workflowOutputs(config, activity, latest);
       Object.assign(generated, workflow.generated);
       transforms = workflow.transforms;
+      good = workflow.diagnostics.latestMissing === 0;
       await recordWorkflowStatus(config, { status: 'built', ...workflow.diagnostics });
     } catch (error) {
+      good = false;
       await recordWorkflowStatus(config, { status: 'skipped', reason: String(error?.message ?? error).slice(0, 120) });
     }
   }
-  process.stdout.write(stableJson({ at: new Date().toISOString(), ...await publishGenerated(config, generated, { dryRun: args.dryRun, transforms }) }));
+  const result = await publishGenerated(config, generated, { dryRun: args.dryRun, transforms });
+  return { good: good && ['published', 'no-op'].includes(result.status), settled: false, output: { at: new Date().toISOString(), ...result } };
+}
+
+async function main() {
+  await verifyBeforeImport(process.argv.slice(2));
+  await loadRuntime();
+  const args = argumentsFor(process.argv.slice(2));
+  const config = await readConfig(args.configFile);
+  // --daily is the scheduled form: it tries again every hour until the day is done (daily-run.mjs).
+  const result = args.daily ? await runDaily({ stateDir: config.stateDir, attempt: () => publish(args, config), retryable: isRetryable }) : await publish(args, config);
+  if (result !== null) process.stdout.write(stableJson(result.output));
 }
 
 main().catch((error) => {

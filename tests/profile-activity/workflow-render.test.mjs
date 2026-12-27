@@ -19,17 +19,16 @@ function aggregate(total, change, asks = 2) {
     lines: { added: 1, removed: 0 },
     usage: { input: 1000, cacheRead: 900, output: 10 },
     sessions: 1,
-    prs: [],
   };
 }
 
-function metrics({ coverage = 'complete', merged = 0, emptyDay = null, closed = CLOSED } = {}) {
+function metrics({ coverage = 'complete', merged = 12, emptyDay = null, closed = CLOSED } = {}) {
   const data = {};
   for (let index = 0; index < 30; index += 1) {
     const date = addDays(window.from, index);
     if (date !== emptyDay) data[date] = { codex: aggregate(4, 2, 0), 'claude-code': aggregate(3, 2) };
   }
-  return buildPublicMetrics({ merged: data, closed, window, coverage, outcomes: { total: merged, merged, closed: 0, open: 0, reverted: 0, medianLeadTimeHours: merged >= 3 ? 5 : null } });
+  return buildPublicMetrics({ merged: data, closed, window, coverage, mergedPrs: merged });
 }
 
 test('section SVGs keep graphics and their labels, no external references, theme aware', () => {
@@ -47,11 +46,11 @@ test('section SVGs keep graphics and their labels, no external references, theme
     }
   }
   const en = renderSectionSvgs(metrics());
-  assert.match(en.stages, />25%<.*>33%</);
   assert.match(en.stages, />Handed off<\/text>.*>60<.*>60</);
   assert.match(en.stages, />In passed tasks<\/text>.*>30<.*>30</);
   assert.match(en.stages, />420 checks</);
-  assert.match(en.stages, />Skill-guided<\/text>/);
+  assert.match(en.stages, />Planned<\/text>.*>50%<.*>50%</);
+  assert.equal(/Context first|Skill-guided/.test(en.stages), false, 'signals that are always high are not shown');
   assert.match(en.stages, /class="mix-review"/);
   assert.equal(/Agent workflow<\/text>|2026-11-06 —/.test(Object.values(en).join('')), false, 'heading and period are Markdown');
 });
@@ -64,7 +63,7 @@ test('daily bars stack both platforms in solid segments and show the turn share'
       ? { codex: aggregate(2, 1, 0), 'claude-code': aggregate(6, 5) }
       : index === 0 ? {} : { codex: aggregate(6, 4, 0), 'claude-code': aggregate(2, 1) };
   }
-  const m = buildPublicMetrics({ merged: data, closed: CLOSED, window, coverage: 'complete', outcomes: { total: 0, merged: 0, closed: 0, open: 0, reverted: 0, medianLeadTimeHours: null } });
+  const m = buildPublicMetrics({ merged: data, closed: CLOSED, window, coverage: 'complete', mergedPrs: null });
   assert.deepEqual(m.days[29].bySource, { codex: { change: 1 }, 'claude-code': { change: 5 } });
   for (const variant of ['wide', 'narrow']) {
     const { daily } = renderSectionSvgs(m, { variant });
@@ -110,7 +109,7 @@ test('fragments hold only plain text around the section images', () => {
   const fragments = renderFragments(metrics());
   assert.deepEqual(Object.keys(fragments), FRAGMENTS);
   assert.match(fragments.summary, new RegExp(`^<picture>\\n  <source media="\\(max-width: 1279px\\)" srcset="\\./assets/agent-workflow-summary-narrow\\.svg">\\n  <img src="\\./assets/agent-workflow-summary\\.svg" alt="[^"]+" width="${SECTION_WIDTH}">\\n</picture>`));
-  assert.match(fragments.summary, /alt="29 of 30 closed tasks passed their checks: 20 all passed, 9 with known failures, 1 failed, 0 unchecked"[\s\S]*<sub>30 closed tasks · .* · 2026-11-06 — 2026-12-05<\/sub>/);
+  assert.match(fragments.summary, /alt="30 closed tasks: 20 with every check passed, 9 with known failures, 1 failed, 0 unchecked"[\s\S]*<sub>30 closed tasks · .* · 2026-11-06 — 2026-12-05<\/sub>/);
   assert.match(fragments.stages, /srcset="\.\/assets\/agent-workflow-stages-narrow\.svg"[\s\S]*<img src="\.\/assets\/agent-workflow-stages\.svg"/);
   assert.match(fragments.daily, /^\*\*Change turns per day\*\*\n\n<picture>[\s\S]*<img src="\.\/assets\/agent-workflow-daily\.svg"[\s\S]*<\/picture>\n\n<sub>Last 30 days\. Each bar stacks/);
   assert.match(fragments.notes, /Codex 30\.3K \(local logs, cache 90%\)/);
@@ -161,18 +160,34 @@ test('a check kind with a share above zero and below one percent reads <1%, not 
   }
 });
 
-test('the summary leads with closed tasks as counts and shows every outcome, zero included', () => {
+test('the summary leads with closed tasks split by outcome, zero included, and never as a perfect score', () => {
   for (const variant of ['wide', 'narrow']) {
     const { summary } = renderSectionSvgs(metrics(), { variant });
-    assert.match(summary, />29<tspan[^>]*> \/ 30<\/tspan>/, 'known failures count as closed after checks; failed ones do not');
-    for (const [label, value] of [['All passed', 20], ['Known failures', 9], ['Failed', 1], ['Unchecked', 0], ['Build passed too', 4]]) {
+    for (const [label, value] of [['Closed tasks', 30], ['All passed', 20], ['Known failures', 9], ['Failed', 1], ['Unchecked', 0], ['Build passed too', 4], ['Merged agent PRs', 12]]) {
       assert.match(summary, new RegExp(`>${label}<[\\s\\S]*?>${value}<`), `${variant} ${label}`);
     }
-    assert.equal(/%<\/text>\s*<text[^>]*>\s*Verified/.test(summary), false);
+    assert.equal(/ \/ 30/.test(summary), false);
     const widths = [...summary.matchAll(/class="out-[a-zA-Z]+" x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="8" rx="2"/g)].map((match) => Number(match[1]));
     assert.equal(widths.length, 3, 'no segment for an outcome with no task');
-    const ko = renderSectionSvgs(metrics(), { variant, locale: 'ko' }).summary;
-    assert.match(ko, /검사 통과 뒤 닫은 작업/);
+    assert.match(renderSectionSvgs(metrics(), { variant, locale: 'ko' }).summary, />닫은 작업</);
+  }
+});
+
+test('a value that cannot be filled takes its cell away instead of leaving a dash', () => {
+  for (const variant of ['wide', 'narrow']) {
+    for (const merged of [null, 0]) {
+      const { summary } = renderSectionSvgs(metrics({ merged }), { variant });
+      assert.equal(/Merged agent PRs|—/.test(summary), false);
+      assert.match(summary, />Human decision points</);
+    }
+    const m = metrics();
+    m.bySource.codex.planned = { rate: null, n: 5 };
+    const one = renderSectionSvgs(m, { variant }).stages;
+    assert.match(one, />Planned</);
+    assert.equal(/—/.test(one), false, 'a tool below the minimum sample is left out of the row');
+    m.bySource['claude-code'].planned = { rate: null, n: 5 };
+    const none = renderSectionSvgs(m, { variant }).stages;
+    assert.equal(/>Planned<|—/.test(none), false);
   }
 });
 
@@ -181,7 +196,7 @@ test('the summary has no closed tasks to show without a division or an empty bar
   for (const variant of ['wide', 'narrow']) {
     const { summary } = renderSectionSvgs(metrics({ closed: none }), { variant });
     assert.equal(/NaN|Infinity/.test(summary), false);
-    assert.match(summary, />0<tspan[^>]*> \/ 0<\/tspan>/);
+    assert.match(summary, />Closed tasks<[\s\S]*?>0</);
   }
 });
 

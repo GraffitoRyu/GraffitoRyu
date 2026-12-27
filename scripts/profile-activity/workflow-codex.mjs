@@ -1,6 +1,6 @@
 // Codex rollout session (JSONL) → common workflow turns.
 // Reads structure only; prompt, response and command text never leave this module.
-import { classifyCodexFunction, classifyCommand, hookChecked, isDocPath, countDiffLines, countLines, extractPrRefs, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
+import { classifyCodexFunction, classifyCommand, hookChecked, isDocPath, countDiffLines, countLines, isPlanFile, isPlanProposal, isPlanRequest, isPlanSkill, isIssueRead, isRecordPath, isReviewName, skillNamesIn } from './workflow-classify.mjs';
 
 const itemText = (item) => (Array.isArray(item?.content) ? item.content.filter((block) => /^(?:text|input_text|output_text)$/i.test(block?.type ?? '')).map((block) => block.text ?? '').join('\n') : '');
 const PLAN_APP_TOOLS = new Set(['update_running_summary', 'update_plan', 'create_goal']);
@@ -16,7 +16,7 @@ function commandText(command) {
 }
 
 function newTurn(sessionId, startedAt) {
-  return { source: 'codex', session: sessionId, startedAt, events: [], lines: { added: 0, removed: 0 }, usage: { input: 0, cacheRead: 0, output: 0 }, prs: [] };
+  return { source: 'codex', session: sessionId, startedAt, events: [], lines: { added: 0, removed: 0 }, usage: { input: 0, cacheRead: 0, output: 0 } };
 }
 
 function addFileChange(turn, changes) {
@@ -137,7 +137,6 @@ export function parseCodexSession(lines) {
         if (hookChecked(command, item.aggregated_output)) kinds.add('verify:typeLint');
         const ok = item.exit_code === 0;
         for (const kind of kinds) turn.events.push(kind.startsWith('verify:') ? { kind, at, ok } : { kind, at });
-        if (kinds.has('pr')) turn.prs.push(...extractPrRefs(item.aggregated_output));
       } else if (item.type === 'FileChange') {
         const changed = Object.keys(item.changes ?? {});
         if (changed.some(isPlanFile)) turn.events.push({ kind: 'plan', at });
@@ -181,7 +180,6 @@ export function parseCodexSession(lines) {
       if (/\btools\.request_user_input\s*\(/.test(payload.input)) turn.events.push({ kind: 'ask', at });
     }
   }
-  for (const item of turns) item.prs = [...new Set(item.prs)];
   if (!subagent) return { source: 'codex', sessionId, subagent: null, turns, orphan: null, looseUsage, parse };
   // A subagent thread's work belongs to the parent turn that spawned it; flatten it for attachSubagents().
   const orphan = newTurn(sessionId, turns[0]?.startedAt ?? null);
@@ -189,8 +187,6 @@ export function parseCodexSession(lines) {
     orphan.events.push(...item.events);
     orphan.lines.added += item.lines.added;
     orphan.lines.removed += item.lines.removed;
-    orphan.prs.push(...item.prs);
   }
-  orphan.prs = [...new Set(orphan.prs)];
   return { source: 'codex', sessionId, subagent, turns: [], orphan, looseUsage, parse };
 }

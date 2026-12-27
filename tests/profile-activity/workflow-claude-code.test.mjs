@@ -38,8 +38,7 @@ test('counts edit lines, dedupes usage by message id and captures PR refs', () =
   const [turn] = parseClaudeSession(lines).turns;
   assert.deepEqual(turn.lines, { added: 5, removed: 2 });
   assert.deepEqual(turn.usage, { input: 115, cacheRead: 100, output: 7 });
-  assert.deepEqual(turn.prs, ['owner/repo#42']);
-  assert.deepEqual(turn.events.map((event) => event.kind), ['edit', 'edit', 'pr']);
+  assert.deepEqual(turn.events.map((event) => event.kind), ['edit', 'edit']);
 });
 
 test('records denials as interventions and sidechain tool use inside the parent turn', () => {

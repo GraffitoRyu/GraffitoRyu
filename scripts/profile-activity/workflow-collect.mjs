@@ -37,8 +37,8 @@ function integer(value, min, max, name) {
   return value;
 }
 
-export function parseDeviceConfig(value) {
-  exactKeys(value, ['schemaVersion', 'deviceSlot', 'stateDir', 'hmacKeyFile', 'roots', 'prOwners', 'backfillDays', 'recomputeDays', 'maxUnknownRatio', 'dataRepo'], 'device config');
+export function parseDeviceConfig({ prOwners: _unused, ...value } = {}) { // prOwners: accepted from configs written before v12
+  exactKeys(value, ['schemaVersion', 'deviceSlot', 'stateDir', 'hmacKeyFile', 'roots', 'backfillDays', 'recomputeDays', 'maxUnknownRatio', 'dataRepo'], 'device config');
   if (value.schemaVersion !== 1) throw new Error('invalid device config schemaVersion');
   if (typeof value.deviceSlot !== 'string' || !DEVICE_SLOT.test(value.deviceSlot)) throw new Error('invalid deviceSlot');
   exactKeys(value.roots, ['claude-code', 'codex'], 'roots');
@@ -46,7 +46,6 @@ export function parseDeviceConfig(value) {
     if (!Array.isArray(list)) throw new Error(`invalid roots.${source}`);
     return [source, list.map((item) => absolute(item, `roots.${source}`))];
   }));
-  if (!Array.isArray(value.prOwners) || value.prOwners.some((owner) => typeof owner !== 'string' || !/^[A-Za-z0-9-]+$/.test(owner))) throw new Error('invalid prOwners');
   if (typeof value.maxUnknownRatio !== 'number' || value.maxUnknownRatio < 0 || value.maxUnknownRatio > 0.2) throw new Error('invalid maxUnknownRatio');
   exactKeys(value.dataRepo, ['dir', 'remote', 'branch'], 'dataRepo');
   if (typeof value.dataRepo.remote !== 'string' || !value.dataRepo.remote) throw new Error('invalid dataRepo.remote');
@@ -57,7 +56,6 @@ export function parseDeviceConfig(value) {
     stateDir: absolute(value.stateDir, 'stateDir'),
     hmacKeyFile: absolute(value.hmacKeyFile, 'hmacKeyFile'),
     roots,
-    prOwners: value.prOwners.map((owner) => owner.toLowerCase()),
     backfillDays: integer(value.backfillDays, 1, 90, 'backfillDays'),
     recomputeDays: integer(value.recomputeDays, 1, 14, 'recomputeDays'),
     maxUnknownRatio: value.maxUnknownRatio,
@@ -195,8 +193,6 @@ export async function collectDevice(config, hmacKey, window, { laneFor = laneRes
       sources[source] = {
         ...aggregate,
         handoffs: handoffs[source] ?? aggregate.handoffs,
-        // Decision 2026-12-06: only PRs in allow-listed owners are kept (company repositories are on hold).
-        prs: aggregate.prs.filter((ref) => config.prOwners.includes(ref.split('/')[0].toLowerCase())),
         parse: parse[source],
       };
     }

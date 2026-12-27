@@ -1,44 +1,21 @@
 #!/usr/bin/env node
 // Installs the agent workflow device collector: a content-addressed runtime copy from an exact commit,
-// the device config, an HMAC key, and a daily LaunchAgent.
+// the device config, an HMAC key, and a LaunchAgent that retries hourly until the day is done.
 //   node scripts/profile-activity/install-collector.mjs --config <device-config.json> --runtime-root <dir> --source-commit <sha> [--hour 8] [--minute 0] [--no-schedule]
-import { execFile } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { stableJson } from './contract.mjs';
 import { sourcePackage } from './install-local.mjs';
+import { installLaunchAgent, jobPath, launchAgentPlist } from './launch-agent.mjs';
 import { verifyRuntimeManifest } from './publish.mjs';
 import { parseDeviceConfig, readHmacKey } from './workflow-collect.mjs';
 
-const run = promisify(execFile);
 export const COLLECTOR_LABEL = 'com.graffitoryu.agent-workflow-collector';
 
-const xml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-export function launchAgentPlist({ nodeBinary, runtimeDir, configFile, logFile, hour, minute, pathEnv }) {
-  const args = [nodeBinary, path.join(runtimeDir, 'workflow-device.mjs'), 'run', '--config', configFile];
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>${COLLECTOR_LABEL}</string>
-  <key>ProgramArguments</key>
-  <array>
-${args.map((arg) => `    <string>${xml(arg)}</string>`).join('\n')}
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>${xml(pathEnv)}</string></dict>
-  <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>${hour}</integer><key>Minute</key><integer>${minute}</integer></dict>
-  <key>StandardOutPath</key><string>${xml(logFile)}</string>
-  <key>StandardErrorPath</key><string>${xml(logFile)}</string>
-</dict>
-</plist>
-`;
+export function collectorPlist({ nodeBinary, runtimeDir, configFile, ...schedule }) {
+  return launchAgentPlist({ ...schedule, label: COLLECTOR_LABEL, args: [nodeBinary, path.join(runtimeDir, 'workflow-device.mjs'), 'run', '--config', configFile, '--daily'] });
 }
 
 async function exists(file) {
@@ -90,15 +67,8 @@ async function main() {
 
   let schedule = 'not-installed';
   if (!args.includes('--no-schedule')) {
-    const gitDir = path.dirname((await run('/usr/bin/which', ['git'], { encoding: 'utf8' })).stdout.trim());
-    const pathEnv = [...new Set([path.dirname(process.execPath), gitDir, '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(':');
-    const plistFile = path.join(os.homedir(), 'Library/LaunchAgents', `${COLLECTOR_LABEL}.plist`);
-    await mkdir(path.dirname(plistFile), { recursive: true });
-    await writeFile(plistFile, launchAgentPlist({ nodeBinary: process.execPath, runtimeDir, configFile, logFile: path.join(config.stateDir, 'collector.log'), hour, minute, pathEnv }), { mode: 0o644 });
-    const domain = `gui/${process.getuid()}`;
-    await run('launchctl', ['bootout', `${domain}/${COLLECTOR_LABEL}`]).catch(() => {});
-    await run('launchctl', ['bootstrap', domain, plistFile]);
-    schedule = `daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} local`;
+    await installLaunchAgent(COLLECTOR_LABEL, collectorPlist({ nodeBinary: process.execPath, runtimeDir, configFile, logFile: path.join(config.stateDir, 'collector.log'), hour, minute, pathEnv: await jobPath(['git']) }));
+    schedule = `daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} local, then hourly until done`;
   }
   process.stdout.write(stableJson({ status: 'collector-installed', deviceSlot: config.deviceSlot, runtimeDigest, keyCreated, schedule }));
 }
