@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { createZstdDecompress } from 'node:zlib';
 import { addDays, parseDate } from './contract.mjs';
 import { atomicWrite } from './storage.mjs';
@@ -18,7 +17,7 @@ import { laneResolver, traceClaudeSession, traceCodexSession } from './workflow-
 
 // Bump when an adapter reads records differently but the metric rules stay the same: only the parse cache is
 // rebuilt, and days already uploaded are not collected again.
-const PARSER_VERSION = 3;
+const PARSER_VERSION = 4;
 const ADAPTERS = { 'claude-code': parseClaudeSession, codex: parseCodexSession };
 const TRACERS = { 'claude-code': traceClaudeSession, codex: traceCodexSession };
 
@@ -119,12 +118,21 @@ async function* walk(directory) {
   }
 }
 
+// Splits on line feeds only. node:readline also breaks at U+2028 and U+2029, which JSON leaves unescaped inside a string,
+// so one message with such a character became several unreadable records.
 async function readLines(file) {
   const lines = [];
   const raw = createReadStream(file);
   const input = file.endsWith('.zst') ? raw.pipe(createZstdDecompress()) : raw;
   input.setEncoding('utf8');
-  for await (const line of createInterface({ input, crlfDelay: Infinity })) lines.push(line);
+  let rest = '';
+  for await (const chunk of input) {
+    const parts = chunk.split('\n');
+    parts[0] = rest + parts[0];
+    rest = parts.pop();
+    for (const part of parts) lines.push(part);
+  }
+  if (rest) lines.push(rest);
   return lines;
 }
 

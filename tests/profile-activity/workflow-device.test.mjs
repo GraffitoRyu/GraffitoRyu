@@ -104,6 +104,16 @@ test('collectDevice reads zstd-compressed rollouts once, preferring a plain copy
   assert.equal(summaries['2026-12-05'].sources['claude-code'].turns.total, 1);
 });
 
+test('collectDevice keeps a record whole when its text holds a Unicode line separator', async () => {
+  const root = await fixture();
+  const record = JSON.stringify({ timestamp: '2026-12-05T03:00:00Z', type: 'event_msg', payload: { type: 'agent_message', message: 'one\u2028two\u2029three' } });
+  assert.match(record, /\u2028/, 'JSON leaves the separator unescaped');
+  await writeFile(path.join(root, 'codex', 'x.jsonl'), `${record}\r\n${record}\n`);
+  await writeFile(path.join(root, 'codex', 'y.jsonl.zst'), zstdCompressSync(Buffer.from(record)));
+  const { stats } = await collectDevice(config(root), KEY, { from: '2026-12-04', to: '2026-12-05' });
+  assert.equal(stats.files, 4);
+});
+
 test('collectDevice fails closed on log format drift', async () => {
   const root = await fixture();
   await writeFile(path.join(root, 'codex', 'x.jsonl'), Array.from({ length: 10 }, () => JSON.stringify({ type: 'future_record' })).join('\n'));
