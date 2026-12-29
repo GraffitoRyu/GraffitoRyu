@@ -49,10 +49,10 @@ I keep product context explicit and verify runtime behavior; the full agreed wor
 <!-- agent-workflow:summary:start -->
 <picture>
   <source media="(max-width: 1279px)" srcset="./assets/agent-workflow-summary-narrow.svg">
-  <img src="./assets/agent-workflow-summary.svg" alt="157 closed tasks: 68 with every check passed, 89 with known failures, 0 failed, 0 unchecked" width="836">
+  <img src="./assets/agent-workflow-summary.svg" alt="172 closed tasks: 76 with every check passed, 95 with known failures, 0 failed, 1 unchecked" width="836">
 </picture>
 
-<sub>157 closed tasks · issues marked done, judged by the checks after their last code change · known failures were there before the change · work without an issue is not counted · 2 without a product change left out · 2026-11-28 — 2026-12-27</sub>
+<sub>172 closed tasks · issues marked done, judged by the checks after their last code change · known failures were there before the change · work without an issue is not counted · 2 without a product change left out · 2026-11-29 — 2026-12-28</sub>
 <!-- agent-workflow:summary:end -->
 
 <!-- agent-workflow:stages:start -->
@@ -74,7 +74,7 @@ I keep product context explicit and verify runtime behavior; the full agreed wor
 <!-- agent-workflow:daily:end -->
 
 <!-- agent-workflow:notes:start -->
-<sub>Rates appear at n ≥ 20 · Tokens Codex 2.40B (account API) · Claude Code 7.03B (local logs, cache 97%) · rules v12 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
+<sub>Rates appear at n ≥ 20 · Tokens Codex 2.36B (account API) · Claude Code 7.39B (local logs, cache 97%) · rules v12 · [How it is measured](./docs/agent-workflow-metrics-design.md)</sub>
 <!-- agent-workflow:notes:end -->
 
 [ChatGPT profile](https://chatgpt.com/u/yth.gpt) · [How it works](./docs/profile-activity.md)
