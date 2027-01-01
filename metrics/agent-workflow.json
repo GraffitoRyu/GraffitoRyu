@@ -4,108 +4,95 @@
   "rulesVersion": 12,
   "timezone": "Asia/Seoul",
   "window": {
-    "from": "2026-12-01",
-    "to": "2026-12-30"
+    "from": "2026-12-02",
+    "to": "2026-12-31"
   },
   "coverage": "complete",
   "closedTasks": {
-    "passed": 80,
-    "knownFailures": 103,
+    "passed": 90,
+    "knownFailures": 104,
     "failed": 0,
-    "unchecked": 7,
-    "noProductChange": 2,
+    "unchecked": 10,
+    "noProductChange": 3,
     "built": 20
   },
   "summary": {
-    "turns": 4500,
-    "changeTurns": 733,
+    "turns": 4665,
+    "changeTurns": 771,
     "planned": {
-      "rate": 0.932,
-      "n": 733
+      "rate": 0.933,
+      "n": 771
     },
     "handoffs": {
-      "made": 957,
-      "checked": 199
+      "made": 1003,
+      "checked": 209
     },
     "decisionPoints": {
-      "per10Turns": 0.39,
-      "n": 4500,
+      "per10Turns": 0.37,
+      "n": 4665,
       "sources": [
         "claude-code",
         "codex"
       ]
     },
-    "interventions": 82,
-    "mergedPrs": 80
+    "interventions": 83,
+    "mergedPrs": 92
   },
   "verifyMix": {
-    "n": 5592,
-    "test": 0.365,
+    "n": 5756,
+    "test": 0.362,
     "typeLint": 0.401,
     "build": 0.017,
     "runtime": 0.145,
-    "review": 0.071
+    "review": 0.075
   },
   "bySource": {
     "claude-code": {
-      "turns": 3984,
-      "changeTurns": 699,
+      "turns": 4153,
+      "changeTurns": 736,
       "planned": {
         "rate": 0.94,
-        "n": 699
+        "n": 736
       },
       "handoffs": {
-        "made": 695,
-        "checked": 197
+        "made": 742,
+        "checked": 207
       },
       "decisionPoints": {
-        "per10Turns": 0.34,
-        "n": 3984
+        "per10Turns": 0.32,
+        "n": 4153
       },
-      "interventions": 79,
+      "interventions": 80,
       "usage": {
-        "total": 7907573351,
-        "cacheReuse": 0.969,
+        "total": 8157085679,
+        "cacheReuse": 0.967,
         "source": "local-log"
       }
     },
     "codex": {
-      "turns": 516,
-      "changeTurns": 34,
+      "turns": 512,
+      "changeTurns": 35,
       "planned": {
-        "rate": 0.765,
-        "n": 34
+        "rate": 0.771,
+        "n": 35
       },
       "handoffs": {
-        "made": 262,
+        "made": 261,
         "checked": 2
       },
       "decisionPoints": {
-        "per10Turns": 0.76,
-        "n": 516
+        "per10Turns": 0.78,
+        "n": 512
       },
       "interventions": 3,
       "usage": {
-        "total": 1996177648,
+        "total": 1945940059,
         "cacheReuse": null,
         "source": "account-api"
       }
     }
   },
   "days": [
-    {
-      "date": "2026-12-01",
-      "turns": 35,
-      "changeTurns": 2,
-      "bySource": {
-        "claude-code": {
-          "change": 2
-        },
-        "codex": {
-          "change": 0
-        }
-      }
-    },
     {
       "date": "2026-12-02",
       "turns": 77,
@@ -480,6 +467,19 @@
         },
         "codex": {
           "change": 0
+        }
+      }
+    },
+    {
+      "date": "2026-12-31",
+      "turns": 200,
+      "changeTurns": 40,
+      "bySource": {
+        "claude-code": {
+          "change": 39
+        },
+        "codex": {
+          "change": 1
         }
       }
     }
