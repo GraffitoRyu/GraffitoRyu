@@ -7,7 +7,7 @@
     "from": "2026-12-03",
     "to": "2027-01-01"
   },
-  "coverage": "partial",
+  "coverage": "complete",
   "closedTasks": {
     "passed": 90,
     "knownFailures": 103,
@@ -17,19 +17,19 @@
     "built": 20
   },
   "summary": {
-    "turns": 4588,
-    "changeTurns": 758,
+    "turns": 4647,
+    "changeTurns": 759,
     "planned": {
       "rate": 0.931,
-      "n": 758
+      "n": 759
     },
     "handoffs": {
-      "made": 988,
+      "made": 1034,
       "checked": 205
     },
     "decisionPoints": {
       "per10Turns": 0.37,
-      "n": 4588,
+      "n": 4647,
       "sources": [
         "claude-code",
         "codex"
@@ -39,50 +39,50 @@
     "mergedPrs": 92
   },
   "verifyMix": {
-    "n": 5561,
-    "test": 0.362,
-    "typeLint": 0.399,
+    "n": 5580,
+    "test": 0.361,
+    "typeLint": 0.401,
     "build": 0.017,
-    "runtime": 0.149,
-    "review": 0.074
+    "runtime": 0.148,
+    "review": 0.073
   },
   "bySource": {
     "claude-code": {
-      "turns": 4127,
+      "turns": 4146,
       "changeTurns": 728,
       "planned": {
         "rate": 0.94,
         "n": 728
       },
       "handoffs": {
-        "made": 734,
+        "made": 736,
         "checked": 205
       },
       "decisionPoints": {
         "per10Turns": 0.32,
-        "n": 4127
+        "n": 4146
       },
       "interventions": 80,
       "usage": {
-        "total": 8066158600,
+        "total": 8095848155,
         "cacheReuse": 0.967,
         "source": "local-log"
       }
     },
     "codex": {
-      "turns": 461,
-      "changeTurns": 30,
+      "turns": 501,
+      "changeTurns": 31,
       "planned": {
-        "rate": 0.733,
-        "n": 30
+        "rate": 0.742,
+        "n": 31
       },
       "handoffs": {
-        "made": 254,
+        "made": 298,
         "checked": 0
       },
       "decisionPoints": {
-        "per10Turns": 0.87,
-        "n": 461
+        "per10Turns": 0.8,
+        "n": 501
       },
       "interventions": 3,
       "usage": {
@@ -472,14 +472,14 @@
     },
     {
       "date": "2027-01-01",
-      "turns": 0,
-      "changeTurns": 0,
+      "turns": 59,
+      "changeTurns": 1,
       "bySource": {
         "claude-code": {
           "change": 0
         },
         "codex": {
-          "change": 0
+          "change": 1
         }
       }
     }
